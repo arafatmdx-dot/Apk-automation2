@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">CKleaner</string>
+    <string name="acc_desc">CKleaner এই সার্ভিস দিয়ে সেটিংসে গিয়ে আপনার বাছাই করা অ্যাপগুলোর ক্যাশ মুছে দেয় এবং অ্যাপ হাইবারনেট (Force stop) করে। শুধু আপনি বোতাম চাপলেই কাজ করে।</string>
+    <string name="widget_desc">স্টোরেজ দেখুন, এক ট্যাপে ক্লিন করুন</string>
+</resources>
