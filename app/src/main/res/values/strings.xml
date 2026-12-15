@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">FloatTouch</string>
+    <string name="settings_title">সেটিংস</string>
+    <string name="acc_desc">FloatTouch-এর ফ্লোটিং বাটন থেকে Back, Home, Recent, নোটিফিকেশন, স্ক্রিনশট, স্ক্রিন লক ও পাওয়ার মেনু চালানোর জন্য এই অনুমতি লাগে। কোন অ্যাপ খোলা আছে দেখে বাটন লুকানোর কাজেও এটা ব্যবহার হয়। কোনো লেখা বা তথ্য পড়া বা পাঠানো হয় না।</string>
+</resources>
