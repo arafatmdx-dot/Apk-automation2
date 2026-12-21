@@ -14,9 +14,24 @@ android {
         targetSdk = 35
         versionCode = 2
         versionName = "2.0"
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+    }
+    signingConfigs {
+        create("app") {
+            storeFile = file("docscanner.jks")
+            storePassword = "docscanner123"
+            keyAlias = "docscanner"
+            keyPassword = "docscanner123"
+        }
     }
     buildTypes {
-        release { isMinifyEnabled = false }
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = signingConfigs.getByName("app")
+        }
+        debug { signingConfig = signingConfigs.getByName("app") }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

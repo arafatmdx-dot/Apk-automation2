@@ -20,12 +20,12 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.11.1'
-      - name: Build debug APK
-        run: gradle assembleDebug --no-daemon --stacktrace
+      - name: Build release APK
+        run: gradle assembleRelease --no-daemon --stacktrace
       - name: Copy APK
         run: |
           mkdir -p release
-          cp app/build/outputs/apk/debug/app-debug.apk release/docScanner.apk
+          cp app/build/outputs/apk/release/app-release.apk release/docScanner.apk
       - uses: actions/upload-artifact@v4
         with:
           name: docScanner-apk
