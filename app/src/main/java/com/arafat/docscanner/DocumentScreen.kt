@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -31,6 +33,15 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AddAPhoto
+import androidx.compose.material.icons.filled.Article
+import androidx.compose.material.icons.filled.Brush
+import androidx.compose.material.icons.filled.Compress
+import androidx.compose.material.icons.filled.ContentCut
+import androidx.compose.material.icons.filled.DriveFileMove
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.Print
+import androidx.compose.material.icons.filled.TextSnippet
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.Download
@@ -100,7 +111,17 @@ fun DocumentScreen(
     onSharePdf: () -> Unit,
     onSavePdf: () -> Unit,
     onShareImages: () -> Unit,
-    onSaveImages: () -> Unit
+    onSaveImages: () -> Unit,
+    folders: List<String>,
+    onSplit: (Int) -> Unit,
+    onAnnotate: (Int) -> Unit,
+    onMoveFolder: (String) -> Unit,
+    onSmallPdf: () -> Unit,
+    onWord: () -> Unit,
+    onTxt: () -> Unit,
+    onPrint: () -> Unit,
+    onExtract: (List<Int>) -> Unit,
+    onCollage: (Int) -> Unit
 ) {
     val scope = rememberCoroutineScope()
     val pager = rememberPagerState(pageCount = { doc.pages.size })
@@ -114,6 +135,9 @@ fun DocumentScreen(
     var filterDialog by remember { mutableStateOf(false) }
     var ocrDialog by remember { mutableStateOf(false) }
     var pendingPage by remember { mutableStateOf<Int?>(null) }  // page to jump to after a move
+    var folderDialog by remember { mutableStateOf(false) }
+    var extractDialog by remember { mutableStateOf(false) }
+    var collageDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(current) { if (doc.pages.isNotEmpty()) strip.animateScrollToItem(current) }
     LaunchedEffect(doc.pages.size, pendingPage) {
@@ -135,6 +159,23 @@ fun DocumentScreen(
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                             DropdownMenuItem(text = { Text("Rename") }, leadingIcon = { Icon(Icons.Filled.Edit, null) },
                                 onClick = { menu = false; renaming = true })
+                            DropdownMenuItem(text = { Text("Move to folder") }, leadingIcon = { Icon(Icons.Filled.DriveFileMove, null) },
+                                onClick = { menu = false; folderDialog = true })
+                            HorizontalDivider()
+                            DropdownMenuItem(text = { Text("Share small PDF (compressed)") }, leadingIcon = { Icon(Icons.Filled.Compress, null) },
+                                onClick = { menu = false; onSmallPdf() })
+                            DropdownMenuItem(text = { Text("Export to Word (.docx)") }, leadingIcon = { Icon(Icons.Filled.Article, null) },
+                                onClick = { menu = false; onWord() })
+                            DropdownMenuItem(text = { Text("Export text (.txt)") }, leadingIcon = { Icon(Icons.Filled.TextSnippet, null) },
+                                onClick = { menu = false; onTxt() })
+                            DropdownMenuItem(text = { Text("Print") }, leadingIcon = { Icon(Icons.Filled.Print, null) },
+                                onClick = { menu = false; onPrint() })
+                            HorizontalDivider()
+                            DropdownMenuItem(text = { Text("Extract pages to new doc") }, leadingIcon = { Icon(Icons.Filled.ContentCut, null) },
+                                onClick = { menu = false; extractDialog = true })
+                            DropdownMenuItem(text = { Text("Collage (2 or 4 per page)") }, leadingIcon = { Icon(Icons.Filled.GridView, null) },
+                                onClick = { menu = false; collageDialog = true })
+                            HorizontalDivider()
                             DropdownMenuItem(text = { Text("Share as images (JPG)") }, leadingIcon = { Icon(Icons.Filled.Image, null) },
                                 onClick = { menu = false; onShareImages() })
                             DropdownMenuItem(text = { Text("Save images to Gallery") }, leadingIcon = { Icon(Icons.Filled.PhotoLibrary, null) },
@@ -160,6 +201,8 @@ fun DocumentScreen(
                         Tool(Icons.Filled.FilterBAndW, "Filter") { filterDialog = true }
                         Tool(Icons.Filled.RotateRight, "Rotate") { onRotate(current) }
                         Tool(Icons.Filled.Draw, "Sign") { onSign(current) }
+                        Tool(Icons.Filled.Brush, "Annotate") { onAnnotate(current) }
+                        Tool(Icons.Filled.MenuBook, "Split book") { onSplit(current) }
                         Tool(Icons.Filled.TextFields, "OCR text") { ocrDialog = true }
                         Tool(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Move left", enabled = current > 0) {
                             onMove(current, current - 1); pendingPage = current - 1
@@ -247,6 +290,16 @@ fun DocumentScreen(
         onDismiss = { filterDialog = false }
     ) { f, all -> onFilter(if (all) doc.pages.indices.toList() else listOf(current), f) }
 
+    if (folderDialog) FolderDialog(folders, onDismiss = { folderDialog = false }, onPick = onMoveFolder)
+    if (extractDialog) PagePickDialog(doc.pages.size, current, onDismiss = { extractDialog = false }, onOk = onExtract)
+    if (collageDialog) AlertDialog(
+        onDismissRequest = { collageDialog = false },
+        title = { Text("Collage") },
+        text = { Text("Put several pages on each A4 page. A new document will be created.") },
+        confirmButton = { TextButton(onClick = { collageDialog = false; onCollage(4) }) { Text("4 per page") } },
+        dismissButton = { TextButton(onClick = { collageDialog = false; onCollage(2) }) { Text("2 per page") } }
+    )
+
     if (ocrDialog) AlertDialog(
         onDismissRequest = { ocrDialog = false },
         title = { Text("Extract text (OCR)") },
@@ -301,6 +354,36 @@ private fun FilterDialog(currentFilter: String, onDismiss: () -> Unit, onApply: 
             }
         },
         confirmButton = { TextButton(onClick = { onApply(sel, all); onDismiss() }) { Text("Apply") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+@Composable
+private fun PagePickDialog(count: Int, current: Int, onDismiss: () -> Unit, onOk: (List<Int>) -> Unit) {
+    var sel by remember { mutableStateOf(setOf(current)) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Choose pages") },
+        text = {
+            Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TextButton(onClick = { sel = (0 until count).toSet() }) { Text("All") }
+                    TextButton(onClick = { sel = emptySet() }) { Text("None") }
+                }
+                for (i in 0 until count) {
+                    Row(
+                        Modifier.fillMaxWidth().clickable { sel = if (i in sel) sel - i else sel + i },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(checked = i in sel, onCheckedChange = { sel = if (it) sel + i else sel - i })
+                        Text("Page ${i + 1}")
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onOk(sel.sorted()); onDismiss() }, enabled = sel.isNotEmpty()) { Text("Create document") }
+        },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
 }

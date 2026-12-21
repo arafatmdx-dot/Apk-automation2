@@ -58,7 +58,8 @@ data class Doc(
     val name: String,
     val created: Long,
     val modified: Long,
-    val pages: List<Page>
+    val pages: List<Page>,
+    val folder: String = ""
 ) {
     val searchText: String get() = name + " " + pages.joinToString(" ") { it.ocr }
 }
@@ -92,6 +93,7 @@ data class AppSettings(
 object Filters {
     val all = listOf(
         "original" to "Original",
+        "clean" to "Remove Shadow",
         "magic" to "Magic Color",
         "lighten" to "Lighten",
         "gray" to "Grayscale",
@@ -125,7 +127,7 @@ object Filters {
 
 // ---------------------------------------------------------------- image helpers
 
-private fun uid() = UUID.randomUUID().toString().replace("-", "").take(12)
+internal fun uid() = UUID.randomUUID().toString().replace("-", "").take(12)
 
 fun imageSize(f: File): Pair<Int, Int> {
     val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -148,14 +150,14 @@ fun decodeScaled(f: File, maxDim: Int): Bitmap {
     return scaled
 }
 
-private fun rotateBitmap(b: Bitmap, deg: Float): Bitmap {
+internal fun rotateBitmap(b: Bitmap, deg: Float): Bitmap {
     val m = Matrix().apply { postRotate(deg) }
     val r = Bitmap.createBitmap(b, 0, 0, b.width, b.height, m, true)
     if (r !== b) b.recycle()
     return r
 }
 
-private fun saveJpeg(b: Bitmap, f: File, q: Int) {
+internal fun saveJpeg(b: Bitmap, f: File, q: Int) {
     FileOutputStream(f).use { b.compress(Bitmap.CompressFormat.JPEG, q, it) }
 }
 
@@ -164,12 +166,12 @@ fun safeFileName(name: String): String =
 
 // ---------------------------------------------------------------- repository
 
-class DocRepository(private val ctx: Context) {
+class DocRepository(val ctx: Context) {
 
-    private val root = File(ctx.filesDir, "docs").apply { mkdirs() }
+    internal val root = File(ctx.filesDir, "docs").apply { mkdirs() }
     private val sigFile = File(ctx.filesDir, "signature.png")
 
-    private fun dir(id: String) = File(root, id)
+    internal fun dir(id: String) = File(root, id)
     fun fileOf(doc: Doc, p: Page) = File(dir(doc.id), p.file)
 
     fun defaultName(): String =
@@ -187,27 +189,27 @@ class DocRepository(private val ctx: Context) {
             val p = arr.getJSONObject(it)
             Page(p.getString("orig"), p.getString("file"), p.optString("filter", "original"), p.optString("ocr", ""))
         }
-        Doc(j.getString("id"), j.getString("name"), j.getLong("created"), j.getLong("modified"), pages)
+        Doc(j.getString("id"), j.getString("name"), j.getLong("created"), j.getLong("modified"), pages, j.optString("folder", ""))
     } catch (e: Exception) {
         null
     }
 
-    private fun save(doc: Doc) {
+    internal fun save(doc: Doc) {
         val arr = JSONArray()
         doc.pages.forEach {
             arr.put(JSONObject().put("orig", it.orig).put("file", it.file).put("filter", it.filter).put("ocr", it.ocr))
         }
         val j = JSONObject().put("id", doc.id).put("name", doc.name)
-            .put("created", doc.created).put("modified", doc.modified).put("pages", arr)
+            .put("created", doc.created).put("modified", doc.modified).put("pages", arr).put("folder", doc.folder)
         val dir = dir(doc.id).apply { mkdirs() }
         val tmp = File(dir, "meta.tmp")
         tmp.writeText(j.toString())
         tmp.renameTo(File(dir, "meta.json"))
     }
 
-    private fun update(doc: Doc): Doc = doc.copy(modified = System.currentTimeMillis()).also { save(it) }
+    internal fun update(doc: Doc): Doc = doc.copy(modified = System.currentTimeMillis()).also { save(it) }
 
-    private fun newDoc(name: String?): Doc {
+    internal fun newDoc(name: String?): Doc {
         val now = System.currentTimeMillis()
         val d = Doc(uid(), name?.takeIf { it.isNotBlank() } ?: defaultName(), now, now, emptyList())
         dir(d.id).mkdirs()
@@ -216,11 +218,17 @@ class DocRepository(private val ctx: Context) {
 
     // ---- rendering
 
-    private fun render(dir: File, p: Page): Page {
+    internal fun render(dir: File, p: Page): Page {
         val newName = "r_${uid()}.jpg"
         val out = File(dir, newName)
         val m = Filters.matrix(p.filter)
-        if (m == null) {
+        if (p.filter == "clean") {
+            val src = decodeScaled(File(dir, p.orig), 3500)
+            val dst = cleanBitmap(src)
+            src.recycle()
+            saveJpeg(dst, out, 92)
+            dst.recycle()
+        } else if (m == null) {
             File(dir, p.orig).copyTo(out, overwrite = true)
         } else {
             val src = decodeScaled(File(dir, p.orig), 3500)
@@ -255,7 +263,7 @@ class DocRepository(private val ctx: Context) {
         }
     }
 
-    private fun importImage(dir: File, uri: Uri): Page {
+    internal fun importImage(dir: File, uri: Uri): Page {
         val name = "o_${uid()}.jpg"
         val f = File(dir, name)
         (ctx.contentResolver.openInputStream(uri) ?: error("Cannot open image")).use { inp ->
@@ -327,7 +335,7 @@ class DocRepository(private val ctx: Context) {
         update(doc.copy(pages = pages))
     }
 
-    private fun replaceOrig(dir: File, p: Page, b: Bitmap): Page {
+    internal fun replaceOrig(dir: File, p: Page, b: Bitmap): Page {
         val n = "o_${uid()}.jpg"
         saveJpeg(b, File(dir, n), 95)
         File(dir, p.orig).delete()

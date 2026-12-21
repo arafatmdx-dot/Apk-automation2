@@ -37,6 +37,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -97,6 +98,7 @@ sealed interface Screen {
     data class Document(val id: String) : Screen
     data class Ocr(val id: String, val pages: List<Int>) : Screen
     data class Sign(val id: String, val page: Int) : Screen
+    data class Annotate(val id: String, val page: Int) : Screen
     data object Settings : Screen
 }
 
@@ -131,6 +133,8 @@ fun App(shared: List<Uri>) {
     var settings by remember { mutableStateOf(AppSettings.load(ctx)) }
     var target by remember { mutableStateOf<String?>(null) }   // doc that receives new pages (null = new doc)
     var qrResult by remember { mutableStateOf<String?>(null) }
+    var unlocked by rememberSaveable { mutableStateOf(!AppLock.isSet(ctx)) }
+    var idMode by remember { mutableStateOf(false) }
 
     fun toast(msg: String) = Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
 
@@ -168,7 +172,10 @@ fun App(shared: List<Uri>) {
         if (r.resultCode == Activity.RESULT_OK) {
             val res = GmsDocumentScanningResult.fromActivityResultIntent(r.data)
             val uris = res?.pages?.map { it.imageUri } ?: emptyList()
-            if (uris.isNotEmpty()) importUris(uris, target)
+            if (uris.isNotEmpty()) {
+                if (idMode) work("Making ID card page…") { screen = Screen.Document(repo.createIdCard(uris).id) }
+                else importUris(uris, target)
+            }
         }
     }
     val photoLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(50)) { uris ->
@@ -177,15 +184,20 @@ fun App(shared: List<Uri>) {
     val pdfLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) importPdf(uri)
     }
+    val restoreLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) work("Restoring…") { toast("Restored ${repo.restore(uri)} document(s)") }
+    }
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         toast(if (ok) "Permission granted. Tap Save again." else "Storage permission is needed to save files.")
     }
 
-    fun startScan(into: String?) {
+    fun startScan(into: String?, idCard: Boolean = false) {
         target = into
+        idMode = idCard
+        if (idCard) toast("ID card: scan the FRONT, then the BACK")
         val opts = GmsDocumentScannerOptions.Builder()
             .setGalleryImportAllowed(true)
-            .setPageLimit(100)
+            .setPageLimit(if (idCard) 2 else 100)
             .setResultFormats(GmsDocumentScannerOptions.RESULT_FORMAT_JPEG)
             .setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_FULL)
             .build()
@@ -217,6 +229,16 @@ fun App(shared: List<Uri>) {
         }
     }
 
+    fun saveFile(f: File, mime: String) {
+        if (Exports.needsLegacyPermission(ctx)) { permLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE); return }
+        work("Saving…") { toast("Saved to " + Exports.saveToPublic(ctx, f, f.name, mime, image = false)) }
+    }
+
+    suspend fun ensureOcr(d: Doc): Doc {
+        val missing = d.pages.indices.filter { d.pages[it].ocr.isBlank() }
+        return if (missing.isEmpty()) d else repo.ocr(d, missing)
+    }
+
     fun shareImages(d: Doc) = shareFiles(ctx, d.pages.map { repo.fileOf(d, it) }, "image/jpeg")
 
     fun saveImages(d: Doc) {
@@ -242,8 +264,14 @@ fun App(shared: List<Uri>) {
         screen = when (val s = screen) {
             is Screen.Ocr -> Screen.Document(s.id)
             is Screen.Sign -> Screen.Document(s.id)
+            is Screen.Annotate -> Screen.Document(s.id)
             else -> Screen.Home
         }
+    }
+
+    if (!unlocked) {
+        LockScreen(onUnlock = { unlocked = true })
+        return
     }
 
     when (val s = screen) {
@@ -252,12 +280,15 @@ fun App(shared: List<Uri>) {
             repo = repo,
             onOpen = { screen = Screen.Document(it.id) },
             onScan = { startScan(null) },
+            onIdCard = { startScan(null, idCard = true) },
             onImportPhotos = { pickPhotos(null) },
             onImportPdf = { pdfLauncher.launch(arrayOf("application/pdf")) },
             onQr = { scanQr() },
             onSettings = { screen = Screen.Settings },
             onRename = { d, n -> work("Renaming…") { repo.rename(d, n) } },
-            onDelete = { d -> work("Deleting…") { repo.delete(d) } },
+            onDelete = { l -> work("Deleting…") { l.forEach { repo.delete(it) } } },
+            onMerge = { l -> work("Merging…") { screen = Screen.Document(repo.merge(l).id) } },
+            onMove = { l, f -> work("Moving…") { l.forEach { repo.setFolder(it, f) } } },
             onSharePdf = { sharePdf(it) }
         )
 
@@ -282,13 +313,30 @@ fun App(shared: List<Uri>) {
                 onSharePdf = { sharePdf(doc) },
                 onSavePdf = { savePdf(doc) },
                 onShareImages = { shareImages(doc) },
-                onSaveImages = { saveImages(doc) }
+                onSaveImages = { saveImages(doc) },
+                folders = docs.map { it.folder }.filter { it.isNotBlank() }.distinct().sorted(),
+                onSplit = { i -> work("Splitting page…") { repo.splitPage(doc, i) } },
+                onAnnotate = { i -> screen = Screen.Annotate(doc.id, i) },
+                onMoveFolder = { f -> work("Moving…") { repo.setFolder(doc, f) } },
+                onSmallPdf = { work("Creating small PDF…") {
+                    shareFiles(ctx, listOf(repo.buildPdf(doc, settings.copy(quality = "low"))), "application/pdf") } },
+                onWord = { work("Reading text & making Word file…") {
+                    shareFiles(ctx, listOf(repo.exportDocx(ensureOcr(doc))),
+                        "application/vnd.openxmlformats-officedocument.wordprocessingml.document") } },
+                onTxt = { work("Reading text…") { shareFiles(ctx, listOf(repo.exportTxt(ensureOcr(doc))), "text/plain") } },
+                onPrint = { work("Preparing print…") { printPdf(ctx, repo.buildPdf(doc, settings), doc.name) } },
+                onExtract = { idx -> work("Creating document…") { screen = Screen.Document(repo.extract(doc, idx).id) } },
+                onCollage = { n -> work("Making collage…") { screen = Screen.Document(repo.collage(doc, n).id) } }
             )
         }
 
         is Screen.Ocr -> {
             val doc = docs.find { it.id == s.id }
-            if (doc != null) OcrScreen(doc, s.pages, onBack = { screen = Screen.Document(doc.id) })
+            if (doc != null) OcrScreen(doc, s.pages, onBack = { screen = Screen.Document(doc.id) }, onSaveTxt = { t ->
+                val f = File(File(ctx.cacheDir, "exports").apply { mkdirs() }, safeFileName(doc.name) + ".txt")
+                f.writeText(t)
+                saveFile(f, "text/plain")
+            })
         }
 
         is Screen.Sign -> {
@@ -305,10 +353,23 @@ fun App(shared: List<Uri>) {
             )
         }
 
+        is Screen.Annotate -> {
+            val doc = docs.find { it.id == s.id }
+            if (doc != null && s.page in doc.pages.indices) AnnotateScreen(
+                doc = doc, pageIndex = s.page, repo = repo,
+                onBack = { screen = Screen.Document(doc.id) },
+                onSave = { st, tx ->
+                    work("Saving…") { repo.annotate(doc, s.page, st, tx); screen = Screen.Document(doc.id) }
+                }
+            )
+        }
+
         Screen.Settings -> SettingsScreen(
             settings = settings,
             onChange = { settings = it; it.save(ctx) },
-            onBack = { screen = Screen.Home }
+            onBack = { screen = Screen.Home },
+            onBackup = { work("Making backup…") { val f = repo.backup(); saveFile(f, "application/zip") } },
+            onRestore = { restoreLauncher.launch(arrayOf("application/zip", "application/octet-stream", "application/x-zip-compressed")) }
         )
     }
 

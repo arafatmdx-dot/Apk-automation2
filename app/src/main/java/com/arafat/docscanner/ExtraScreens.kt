@@ -25,6 +25,16 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.Translate
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -80,9 +90,10 @@ import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun OcrScreen(doc: Doc, pages: List<Int>, onBack: () -> Unit) {
+fun OcrScreen(doc: Doc, pages: List<Int>, onBack: () -> Unit, onSaveTxt: (String) -> Unit) {
     val ctx = LocalContext.current
     val clipboard = LocalClipboardManager.current
+    val scope = rememberCoroutineScope()
     val initial = remember(doc, pages) {
         pages.filter { it in doc.pages.indices }.joinToString("\n\n") { i ->
             val t = doc.pages[i].ocr.trim()
@@ -90,37 +101,108 @@ fun OcrScreen(doc: Doc, pages: List<Int>, onBack: () -> Unit) {
         }
     }
     var text by remember(initial) { mutableStateOf(initial) }
+    var original by remember(initial) { mutableStateOf<String?>(null) }
+    var translateDialog by remember { mutableStateOf(false) }
+    var working by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
             TopAppBar(
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
-                title = { Text("Extracted text") }
+                title = { Text(if (original != null) "Translated text" else "Extracted text") },
+                actions = {
+                    if (original != null) TextButton(onClick = { text = original ?: text; original = null }) { Text("Original") }
+                }
             )
         },
         bottomBar = {
             Row(
-                Modifier.fillMaxWidth().navigationBarsPadding().padding(12.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                Modifier.fillMaxWidth().navigationBarsPadding().padding(8.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly
             ) {
-                OutlinedButton(onClick = {
+                SmallAction(Icons.Filled.ContentCopy, "Copy") {
                     clipboard.setText(AnnotatedString(text))
                     Toast.makeText(ctx, "Copied", Toast.LENGTH_SHORT).show()
-                }, modifier = Modifier.weight(1f)) {
-                    Icon(Icons.Filled.ContentCopy, null); Spacer(Modifier.width(6.dp)); Text("Copy all")
                 }
-                Button(onClick = { shareText(ctx, text) }, modifier = Modifier.weight(1f)) {
-                    Icon(Icons.Filled.Share, null); Spacer(Modifier.width(6.dp)); Text("Share")
-                }
+                SmallAction(Icons.Filled.Translate, "Translate") { translateDialog = true }
+                SmallAction(Icons.Filled.Save, "Save .txt") { onSaveTxt(text) }
+                SmallAction(Icons.Filled.Share, "Share") { shareText(ctx, text) }
             }
         }
     ) { pad ->
-        OutlinedTextField(
-            value = text,
-            onValueChange = { text = it },
-            modifier = Modifier.padding(pad).padding(12.dp).fillMaxSize(),
-            label = { Text("You can edit, select and copy") }
-        )
+        Box(Modifier.padding(pad).fillMaxSize()) {
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = it },
+                modifier = Modifier.padding(12.dp).fillMaxSize(),
+                label = { Text("You can edit, select and copy") }
+            )
+            if (working) Card(Modifier.align(Alignment.Center)) {
+                Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(Modifier.width(24.dp).height(24.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Text("Translating… (first time downloads the language)")
+                }
+            }
+        }
+    }
+
+    if (translateDialog) TranslateDialog(onDismiss = { translateDialog = false }) { from, to ->
+        translateDialog = false
+        working = true
+        scope.launch {
+            try {
+                val src = original ?: text
+                val out = translateText(src, from, to)
+                if (original == null) original = src
+                text = out
+            } catch (e: Exception) {
+                Toast.makeText(ctx, "Translate failed: ${e.message}", Toast.LENGTH_LONG).show()
+            } finally { working = false }
+        }
+    }
+}
+
+@Composable
+private fun SmallAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
+    TextButton(onClick = onClick) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(icon, null)
+            Text(label, style = MaterialTheme.typography.labelSmall)
+        }
+    }
+}
+
+@Composable
+private fun TranslateDialog(onDismiss: () -> Unit, onGo: (String, String) -> Unit) {
+    var from by remember { mutableStateOf(Langs.all[0].first) }
+    var to by remember { mutableStateOf(Langs.all[1].first) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Translate") },
+        text = {
+            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                Text("From", fontWeight = FontWeight.Bold)
+                LangPicker(from) { from = it }
+                Spacer(Modifier.height(10.dp))
+                Text("To", fontWeight = FontWeight.Bold)
+                LangPicker(to) { to = it }
+                Spacer(Modifier.height(6.dp))
+                Text("Works offline after the language is downloaded once.", style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = { TextButton(onClick = { onGo(from, to) }, enabled = from != to) { Text("Translate") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun LangPicker(value: String, onPick: (String) -> Unit) {
+    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Langs.all.forEach { (code, label) ->
+            FilterChip(selected = value == code, onClick = { onPick(code) }, label = { Text(label) })
+        }
     }
 }
 
@@ -348,7 +430,16 @@ private fun PlaceSignature(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(settings: AppSettings, onChange: (AppSettings) -> Unit, onBack: () -> Unit) {
+fun SettingsScreen(
+    settings: AppSettings,
+    onChange: (AppSettings) -> Unit,
+    onBack: () -> Unit,
+    onBackup: () -> Unit,
+    onRestore: () -> Unit
+) {
+    val ctx = LocalContext.current
+    var lockSet by remember { mutableStateOf(AppLock.isSet(ctx)) }
+    var pinDialog by remember { mutableStateOf(false) }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -379,17 +470,67 @@ fun SettingsScreen(settings: AppSettings, onChange: (AppSettings) -> Unit, onBac
                 supportingText = { Text("English letters and numbers only") }
             )
 
+            Spacer(Modifier.height(16.dp))
+            Section("Security")
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("App lock (PIN)")
+                    Text(if (lockSet) "On — PIN asked when the app opens" else "Off",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                androidx.compose.material3.Switch(checked = lockSet, onCheckedChange = {
+                    if (it) pinDialog = true else { AppLock.clear(ctx); lockSet = false }
+                })
+            }
+
+            Spacer(Modifier.height(16.dp))
+            Section("Backup")
+            Text("Save all documents into one .zip file (Downloads/docScanner), or bring them back from a backup.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedButton(onClick = onBackup, modifier = Modifier.weight(1f)) { Text("Backup now") }
+                OutlinedButton(onClick = onRestore, modifier = Modifier.weight(1f)) { Text("Restore") }
+            }
+
             Spacer(Modifier.height(28.dp))
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
                 Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                    Text("docScanner 1.0", fontWeight = FontWeight.Bold)
-                    Text("Scan • Crop • Filters • PDF • OCR • Signature • QR")
+                    Text("docScanner 2.0", fontWeight = FontWeight.Bold)
+                    Text("Scan • ID Card • Book • Filters • PDF • Word • OCR • Translate • Sign • Annotate • QR")
                     Spacer(Modifier.height(6.dp))
                     Text("Created by Arafat", style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
     }
+    if (pinDialog) PinSetDialog(onDismiss = { pinDialog = false }) { AppLock.set(ctx, it); lockSet = true }
+}
+
+@Composable
+fun PinSetDialog(onDismiss: () -> Unit, onSet: (String) -> Unit) {
+    var a by remember { mutableStateOf("") }
+    var b by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Set PIN") },
+        text = {
+            Column {
+                OutlinedTextField(a, { if (it.length <= 8 && it.all(Char::isDigit)) a = it }, label = { Text("New PIN (4–8 digits)") },
+                    singleLine = true, visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword))
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(b, { if (it.length <= 8 && it.all(Char::isDigit)) b = it }, label = { Text("Repeat PIN") },
+                    singleLine = true, visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword))
+                Spacer(Modifier.height(6.dp))
+                Text("If you forget the PIN, the app must be cleared (all documents lost) — keep a backup.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            }
+        },
+        confirmButton = { TextButton(onClick = { onSet(a); onDismiss() }, enabled = a.length >= 4 && a == b) { Text("Save") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
 }
 
 @Composable
