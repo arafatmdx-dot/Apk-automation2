@@ -25,49 +25,49 @@ Daemon will be stopped at the end of the build
 > Task :app:processDebugMainManifest
 > Task :app:processDebugManifest
 > Task :app:extractProguardFiles
-> Task :app:processDebugManifestForPackage
 > Task :app:mergeDebugJniLibFolders
-> Task :app:processDebugResources
 > Task :app:mergeDebugNativeLibs NO-SOURCE
-
-> Task :app:compileDebugJavaWithJavac
-Note: Some input files use or override a deprecated API.
-Note: Recompile with -Xlint:deprecation for details.
-
-> Task :app:generateDebugLintVitalReportModel
 > Task :app:stripDebugDebugSymbols NO-SOURCE
 > Task :app:extractDebugNativeSymbolTables NO-SOURCE
 > Task :app:mergeDebugNativeDebugMetadata NO-SOURCE
+> Task :app:processDebugManifestForPackage
 > Task :app:mergeDebugArtProfile
 > Task :app:desugarDebugFileDependencies
-> Task :app:dexBuilderDebug
-> Task :app:lintVitalAnalyzeDebug
-> Task :app:mergeDebugGlobalSynthetics
 > Task :app:mergeDebugStartupProfile
-> Task :app:checkDebugDuplicateClasses
 > Task :app:mergeDebugShaders
 > Task :app:compileDebugShaders NO-SOURCE
 > Task :app:generateDebugAssets UP-TO-DATE
+> Task :app:checkDebugDuplicateClasses
 > Task :app:mergeDebugAssets
+> Task :app:processDebugResources
+> Task :app:mergeExtDexDebug
+
+> Task :app:compileDebugJavaWithJavac
+Note: /home/runner/work/Apk-automation2/Apk-automation2/app/src/main/java/com/arafat/multimuse/BrowserActivity.java uses or overrides a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+
+> Task :app:generateDebugLintVitalReportModel
+> Task :app:dexBuilderDebug
+> Task :app:mergeDebugGlobalSynthetics
 > Task :app:compressDebugAssets
-> Task :app:lintVitalReportDebug
 > Task :app:extractDebugVersionControlInfo
-> Task :app:lintVitalDebug
 > Task :app:processDebugJavaRes NO-SOURCE
+> Task :app:mergeDebugJavaResource
 > Task :app:collectDebugDependencies
-> Task :app:optimizeDebugResources
 > Task :app:sdkDebugDependencyData
 > Task :app:validateSigningDebug
 > Task :app:writeDebugAppMetadata
+> Task :app:optimizeDebugResources
 > Task :app:writeDebugSigningConfigVersions
-> Task :app:mergeDebugJavaResource
-> Task :app:mergeExtDexDebug
 > Task :app:mergeDexDebug
 > Task :app:compileDebugArtProfile
 > Task :app:packageDebug
 > Task :app:createDebugApkListingFileRedirect
+> Task :app:lintVitalAnalyzeDebug
+> Task :app:lintVitalReportDebug
+> Task :app:lintVitalDebug
 > Task :app:assembleDebug
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run-1798132425168.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run-1798133749471.json
 
-BUILD SUCCESSFUL in 54s
+BUILD SUCCESSFUL in 47s
 43 actionable tasks: 43 executed
