@@ -4,7 +4,7 @@
 
 | সফটওয়্যার | কী কাজ | কোড | ডাউনলোড |
 |---|---|---|---|
-| ATL HR Helper | ATL HR-এ লিভ, হাজিরা, রোস্টার, লোন ফর্ম (Windows) | [atl-hr-helper](https://github.com/arafatmdx-dot/Apk-automation2/tree/atl-hr-helper) | [ZIP](https://github.com/arafatmdx-dot/Apk-automation2/blob/atl-hr-helper/release/ATL_HR_Helper.zip) |
+| HR Assistant | ATL HR-এ লিভ, হাজিরা, রোস্টার, লোন ফর্ম (Windows) | [atl-hr-helper](https://github.com/arafatmdx-dot/Apk-automation2/tree/atl-hr-helper) | [ZIP](https://github.com/arafatmdx-dot/Apk-automation2/blob/atl-hr-helper/release/HR_Assistant.zip) |
 | CKleaner | ফোন ক্লিনার (Android) | [ckleaner](https://github.com/arafatmdx-dot/Apk-automation2/tree/ckleaner) | [APK](https://github.com/arafatmdx-dot/Apk-automation2/releases/tag/ckleaner-v1.0-build2) |
 | docScanner | ডকুমেন্ট স্ক্যানার (Android) | [docscanner](https://github.com/arafatmdx-dot/Apk-automation2/tree/docscanner) | [APK](https://github.com/arafatmdx-dot/Apk-automation2/releases/tag/docscanner-v1.0-8) |
 | FloatTouch | ভাসমান বোতাম (Android) | [floattouch](https://github.com/arafatmdx-dot/Apk-automation2/tree/floattouch) | [APK](https://github.com/arafatmdx-dot/Apk-automation2/releases/tag/floattouch-v1.0-4) |
