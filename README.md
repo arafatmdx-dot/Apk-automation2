@@ -22,7 +22,8 @@ ATL HR Helper: ব্যবহারের নিয়ম
    0216 17 EL
    0343 23-26 CO
    0343 1,7,8,9 CO     (1, 7, 8 আর 9 তারিখ আলাদা আলাদা)
-   0117 23-27          (টাইপ না দিলে: Security/Guard/Helper = CO, অন্যরা CL, না থাকলে EL)
+   0117 23-27          (টাইপ না দিলে: Security/Guard/Helper = CO, অন্যরা আগে EL, না থাকলে CL)
+   যে দিনের লিভ আগেই এন্ট্রি আছে, সেই দিন বাদ যায়, বাকি দিন এন্ট্রি হয়।
    Excel কলাম: ID, FROM, TO, TYPE
 
 ২. হাজিরা ঠিক
@@ -49,11 +50,11 @@ ATL HR Helper: ব্যবহারের নিয়ম
 
 ৬. লোন ফর্ম
    আবেদনকারীর আইডি দিন, গ্যারান্টর থাকলে তাঁর আইডিও, তারপর "ফর্ম বানান"।
-   বেতন আসে PAYROLL > INCREMENT AND PROMOTION থেকে, আগের লোন PAYROLL > LOAN MANAGEMENT থেকে।
+   বেতন আসে EMPLOYEE > EMPLOYEE ENTER থেকে (গ্যারান্টরের বেতন দেখা হয় না), আগের লোন PAYROLL > LOAN MANAGEMENT থেকে।
    প্রোগ্রাম এই দুই পেজ শুধু পড়ে, কোথাও Save/ADD চাপে না।
    সর্বোচ্চ লোন = বেতন x 12 x 20%
    Adjustment Date = শেষ কিস্তির মাস। এখনো চললে পাশে (Running) লেখা থাকে।
-   ফর্ম জমা হয় Loan_Forms ফোল্ডারে। ৮ বা ১০ EMI নিজে বাছবেন।
+   ফর্ম জমা হয় Loan_Forms ফোল্ডারে। EMP TYPE দেখে ৮ বা ১০ EMI নিজে ঠিক হয়, চাইলে বাছবেন।
    Application Date-এ ফর্ম পূরণের দিনের তারিখ নিজে বসে।
    Loan Amount লিখলে Deduction = Amount / EMI নিজে বসে, চাইলে বদলাবেন।
 

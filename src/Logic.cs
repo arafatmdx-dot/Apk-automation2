@@ -136,18 +136,23 @@ public static class Rules{
   if(asked!=""){if(asked=="CL"&&cl!=null&&cl<days){note="CL ব্যালেন্স "+cl+", লাগবে "+days;return null;}if(asked=="EL"&&el!=null&&el<days){note="EL ব্যালেন্স "+el+", লাগবে "+days;return null;}return asked;}
   if(d.Contains("SECURITY")||g.Contains("GUARD")||g.Contains("HELPER"))return "CO";
   if(d==""&&g==""){note="বিভাগ/পদ পড়া যায়নি, টাইপ নিজে লিখুন";return null;}if(cl==null||el==null){note="ব্যালেন্স পড়া যায়নি, টাইপ নিজে লিখুন";return null;}
-  if(cl>=days)return "CL";if(el>=days)return "EL";note="ব্যালেন্স নেই (CL "+cl+", EL "+el+", লাগবে "+days+")";return null;}
+  if(el>=days)return "EL";if(cl>=days)return "CL";note="ব্যালেন্স নেই (CL "+cl+", EL "+el+", লাগবে "+days+")";return null;}
+ // the days of j that pass "keep", joined back into date ranges
+ public static List<LeaveJob> Split(LeaveJob j,Func<DateTime,bool> keep){var o=new List<LeaveJob>();for(var d=j.From;d<=j.To;d=d.AddDays(1)){if(!keep(d))continue;var l=o.Count>0?o[o.Count-1]:null;if(l!=null&&l.To.AddDays(1)==d)l.To=d;else o.Add(new LeaveJob{Id=j.Id,From=d,To=d,Type=j.Type});}return o;}
+ public static bool IsDup(string msg){var m=(msg??"").ToUpperInvariant();return Regex.IsMatch(m,@"\bALREADY\b|\bDUPLICATE\b|\bEXISTS?\b")&&!Regex.IsMatch(m,@"\bNOT\b");}
  public static bool Times(string dept,string shift,out string i,out string o,out string note){note="";i=o="";if((dept??"").ToUpperInvariant().Contains("SECURITY")){i="06:00";o="18:00";return true;}
   if(shift=="G1"){i="08:00";o="17:00";return true;}if(shift=="G2"||shift==""||shift==null){i="09:00";o="18:00";return true;}note="শিফট "+shift+"-এর টাইম জানা নেই, IN/OUT নিজে লিখুন";return false;}
 }// ---- loan form
-public class Person{public string Id="",Name="",Dept="",Desig="",Active="";public DateTime? Join;public decimal? Gross;}
+public class Person{public string Id="",Name="",Dept="",Desig="",Active="",Type="";public DateTime? Join;public decimal? Gross;}
 public class Loan{public string Id;public DateTime Start;public decimal Amount;public int Term;public string Adj=null;
  public DateTime End{get{return Start.AddMonths(Math.Max(1,Term)-1);}}
- // rows of the LOAN page list: Date | Emp. ID | Name | Amount | Interest | Net Pay | Term ...
- public static List<Loan> Parse(IEnumerable<string[]> rows){var o=new List<Loan>();foreach(var r in rows){DateTime d;decimal a,n;if(r.Length<7||!Regex.IsMatch(r[1],@"^[A-Z]{2}-\d+$")||!DateTime.TryParseExact(r[0],new[]{"d-MMM-yyyy","d-MMM-yy","d-MM-yyyy"},CultureInfo.InvariantCulture,DateTimeStyles.None,out d)||!decimal.TryParse(r[3],NumberStyles.Any,CultureInfo.InvariantCulture,out a)||!decimal.TryParse(r[6],NumberStyles.Any,CultureInfo.InvariantCulture,out n))throw new AtlError("লোনের তালিকার সারি বোঝা যাচ্ছে না: "+string.Join(" | ",r));o.Add(new Loan{Id=r[1],Start=d,Amount=a,Term=(int)Math.Ceiling(n)});}return o;}
+ // rows of the LOAN page list: [hidden key] | Date | Emp. ID | Name | Amount | Interest | Net Pay | Term ... (found by the ID column, not by position)
+ public static List<Loan> Parse(IEnumerable<string[]> rows){var o=new List<Loan>();foreach(var r in rows){int c=Array.FindIndex(r,x=>Regex.IsMatch(x,@"^[A-Z]{2}-\d+$"));DateTime d;decimal a,n;if(c<1||c+5>=r.Length||!DateTime.TryParseExact(r[c-1].Replace(" ",""),new[]{"d-MMM-yyyy","d-MMM-yy","d-MM-yyyy"},CultureInfo.InvariantCulture,DateTimeStyles.None,out d)||!decimal.TryParse(r[c+2],NumberStyles.Any,CultureInfo.InvariantCulture,out a)||!decimal.TryParse(r[c+5],NumberStyles.Any,CultureInfo.InvariantCulture,out n)||a<=0||n<1||n>120)throw new AtlError("লোনের তালিকার সারি বোঝা যাচ্ছে না: "+string.Join(" | ",r));o.Add(new Loan{Id=r[c],Start=d,Amount=a,Term=(int)Math.Ceiling(n)});}return o;}
  // typed by hand: "50000 Dec-2025", one per line
  public static List<Loan> Typed(string s,string id){var o=new List<Loan>();foreach(var l in Txt.Digits(s).Split(new[]{'\n','\r'},StringSplitOptions.RemoveEmptyEntries).Where(x=>x.Trim()!="")){var m=Regex.Match(l.Trim(),@"^([\d,]+)\s*(?:/=)?\s*(.*)$");decimal a;if(!m.Success||!decimal.TryParse(m.Groups[1].Value.Replace(",",""),out a)||a<=0)throw new AtlError("আগের লোনের লাইন বোঝা যাচ্ছে না: "+l);o.Add(new Loan{Id=id,Amount=a,Adj=m.Groups[2].Value.Trim()});}return o;}}
-public class LoanForm{public Person A,G;public List<Loan> Prev=new List<Loan>();public string Date="",Purpose="";public decimal? Amount,Monthly;public int Emi=10;public DateTime Today=DateTime.Today;
+public class LoanForm{// EMP TYPE "Management" = 8, "Non Management" = 10, anything else = 0 (unknown)
+ public static int EmiOf(string t){t=Regex.Replace((t??"").ToUpperInvariant(),"[^A-Z]","");return t=="MANAGEMENT"?8:t=="NONMANAGEMENT"?10:0;}
+ public Person A,G;public List<Loan> Prev=new List<Loan>();public string Date="",Purpose="";public decimal? Amount,Monthly;public int Emi=10;public DateTime Today=DateTime.Today;
  public decimal Max{get{return Math.Round((A.Gross??0)*12*0.20m,0,MidpointRounding.AwayFromZero);}}
  static string N(decimal? d){return d==null?"":d.Value.ToString("#,##0",CultureInfo.InvariantCulture);}static string D(DateTime? d,string f){return d==null?"":d.Value.ToString(f,CultureInfo.InvariantCulture);}
  bool Running(Loan l){return l.Adj==null&&(l.End.Year*12+l.End.Month)>=(Today.Year*12+Today.Month);}
