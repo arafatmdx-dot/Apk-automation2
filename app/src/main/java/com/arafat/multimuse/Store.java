@@ -24,7 +24,9 @@ class Store {
             for (int i = 0; i < a.length(); i++) {
                 JSONObject o = a.getJSONObject(i);
                 out.add(new Account(o.getString("id"), o.getString("name"), o.getString("url"),
-                    o.optBoolean("named", true)));
+                    o.optBoolean("named", true),
+                    // Tabs from before PC mode stay as they were: a changed device can end a login.
+                    o.optBoolean("pc", false)));
             }
         } catch (JSONException e) {
             throw new IllegalStateException("Account list is damaged", e);
@@ -37,7 +39,7 @@ class Store {
         try {
             for (Account x : list) {
                 a.put(new JSONObject().put("id", x.id).put("name", x.name).put("url", x.url)
-                    .put("named", x.named));
+                    .put("named", x.named).put("pc", x.pc));
             }
         } catch (JSONException e) {
             throw new IllegalStateException(e);
@@ -53,7 +55,7 @@ class Store {
     /** Adds a tab with a fresh, empty profile and returns its id. */
     String newTab() {
         List<Account> all = load();
-        Account a = new Account(UUID.randomUUID().toString(), "নতুন ট্যাব", "https://www.google.com", false);
+        Account a = new Account(UUID.randomUUID().toString(), "নতুন ট্যাব", "https://www.google.com", false, true);
         all.add(a);
         save(all);
         return a.id;

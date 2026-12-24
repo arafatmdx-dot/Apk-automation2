@@ -90,6 +90,10 @@ public class BrowserActivity extends BaseActivity {
         s.setBuiltInZoomControls(true);
         s.setDisplayZoomControls(false);
 
+        if (tab.pc && !PcMode.apply(this, web)) {
+            toast("PC mode পুরো কাজ করতে Play Store থেকে Android System WebView update করুন");
+        }
+
         buildScreen();
         connectPage();
         web.loadUrl(tab.url);
@@ -243,11 +247,14 @@ public class BrowserActivity extends BaseActivity {
     }
 
     private void showMenu(View anchor) {
+        Account tab = store.find(store.load(), id);
+        if (tab == null) return;
         PopupMenu m = new PopupMenu(this, anchor);
+        m.getMenu().add(0, 6, 0, tab.pc ? "💻 PC mode চালু (বন্ধ করুন)" : "📱 Mobile mode (PC mode চালু করুন)");
         String[] items = {"🔑 Password বসান", "💾 Password সেভ করুন", "ট্যাবের নাম দিন",
             "↻ Reload", "→ সামনের পাতা", "Link share করুন"};
-        for (int i = 0; i < items.length; i++) m.getMenu().add(0, i, i, items[i]);
-        m.getMenu().getItem(4).setEnabled(web.canGoForward());
+        for (int i = 0; i < items.length; i++) m.getMenu().add(0, i, i + 1, items[i]);
+        m.getMenu().findItem(4).setEnabled(web.canGoForward());
         m.setOnMenuItemClickListener(item -> {
             switch (item.getItemId()) {
                 case 0: fillLogin(); break;
@@ -255,6 +262,7 @@ public class BrowserActivity extends BaseActivity {
                 case 2: rename(); break;
                 case 3: web.reload(); break;
                 case 4: web.goForward(); break;
+                case 6: switchMode(); break;
                 default:
                     if (web.getUrl() != null) startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND)
                         .setType("text/plain").putExtra(Intent.EXTRA_TEXT, web.getUrl()), null));
@@ -262,6 +270,22 @@ public class BrowserActivity extends BaseActivity {
             return true;
         });
         m.show();
+    }
+
+    /** Turns PC mode on or off for this tab, then opens the same page again in the new mode. */
+    private void switchMode() {
+        List<Account> all = store.load();
+        Account tab = store.find(all, id);
+        if (tab == null) return;
+        new AlertDialog.Builder(this)
+            .setTitle(tab.pc ? "Mobile mode-এ যাবেন?" : "PC mode-এ যাবেন?")
+            .setMessage("পাতাটা আবার খুলবে। Site এটাকে নতুন device ভেবে আবার login বা OTP চাইতে পারে।")
+            .setNegativeButton("না", null)
+            .setPositiveButton("হ্যাঁ", (d, w) -> {
+                tab.pc = !tab.pc;
+                store.save(all);
+                recreate();
+            }).show();
     }
 
     private void rename() {
