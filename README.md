@@ -21,12 +21,14 @@ ATL HR Helper: ব্যবহারের নিয়ম
 ১. লিভ এন্ট্রি
    0216 17 EL
    0343 23-26 CO
+   0343 1,7,8,9 CO     (1, 7, 8 আর 9 তারিখ আলাদা আলাদা)
    0117 23-27          (টাইপ না দিলে: Security/Guard/Helper = CO, অন্যরা CL, না থাকলে EL)
    Excel কলাম: ID, FROM, TO, TYPE
 
 ২. হাজিরা ঠিক
    7793 10-20 Scrap Scort
    0020 4,6-20 NY
+   7793 1,7,8,9 Scrap Scort   (1, 7, 8 আর 9 তারিখ)
    NY-0073 1-20 NY 08-17   (নিজে টাইম দিতে চাইলে)
    Excel কলাম: ID, FROM, TO, REMARKS, IN, OUT
    টাইম: Security 06-18, G1 08-17, G2 09-18। B3/C4 হলে টাইম নিজে লিখবেন।
@@ -52,6 +54,7 @@ ATL HR Helper: ব্যবহারের নিয়ম
    সর্বোচ্চ লোন = বেতন x 12 x 20%
    Adjustment Date = শেষ কিস্তির মাস। এখনো চললে পাশে (Running) লেখা থাকে।
    ফর্ম জমা হয় Loan_Forms ফোল্ডারে। ৮ বা ১০ EMI নিজে বাছবেন।
+   Loan Amount লিখলে Deduction = Amount / EMI নিজে বসে, চাইলে বদলাবেন।
 
 সমস্যা হলে: "৫. Monthly Process" পাতার "ঘর পরীক্ষা করুন" চাপুন।
 ATL_HR_Helper_Data ফোল্ডারে diagnostic.txt তৈরি হবে।
