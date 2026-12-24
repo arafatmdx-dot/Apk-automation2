@@ -13,7 +13,8 @@ HR Assistant: ব্যবহারের নিয়ম
 
 শুরু
 1. ZIP-এ ডান ক্লিক করে Extract All দিন। ফোল্ডারটি Desktop বা Documents-এ রাখুন।
-2. ATL HR খুলে লগইন করুন, তারপর HR Assistant.exe চালান।
+2. HR Assistant.exe চালান। ATL HR বন্ধ থাকলে সেটাও নিজে খুলবে, লগইন আপনি করবেন।
+   না চাইলে ওপরের ডানের "ATL HR সঙ্গে খুলবে" টিক তুলে দিন।
    Windows "protected your PC" দেখালে: More info > Run anyway।
 3. Avro চালু থাকলে English মোডে রাখুন।
 4. চলার সময় মাউস-কীবোর্ড ধরবেন না। থামাতে Esc চাপুন।
