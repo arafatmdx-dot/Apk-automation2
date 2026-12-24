@@ -25,7 +25,7 @@ import java.util.Locale;
 import java.util.Set;
 
 /** The saved tabs: tap to open, hold to rename or delete. */
-public class MainActivity extends LockedActivity {
+public class MainActivity extends BaseActivity {
     private static final int[] COLORS = {
         0xFF1F4E5F, 0xFFB5523B, 0xFF4F6D3A, 0xFF6B4E8E, 0xFFA8751A, 0xFF2F6DA8, 0xFF9C3D6B, 0xFF4A4A4A };
 

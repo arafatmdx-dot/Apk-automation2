@@ -39,7 +39,7 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 /** A browser window for one tab, running in that tab's own isolated profile. */
-public class BrowserActivity extends LockedActivity {
+public class BrowserActivity extends BaseActivity {
     private static final int REQ_FILE = 1;
     /** Finds the login boxes on a page. Shared by saving and filling. */
     private static final String FIND_FIELDS =
@@ -175,10 +175,8 @@ public class BrowserActivity extends LockedActivity {
                 if (fileCallback != null) fileCallback.onReceiveValue(null);
                 fileCallback = cb;
                 try {
-                    App.skipNextLock = true;
                     startActivityForResult(p.createIntent(), REQ_FILE);
                 } catch (ActivityNotFoundException e) {
-                    App.skipNextLock = false;
                     fileCallback = null;
                     toast("ফাইল বাছার app পাওয়া যায়নি");
                     return false;
@@ -405,7 +403,6 @@ public class BrowserActivity extends LockedActivity {
     @Override protected void onActivityResult(int req, int result, Intent data) {
         super.onActivityResult(req, result, data);
         if (req != REQ_FILE) return;
-        App.skipNextLock = false;
         if (fileCallback == null) return;
         fileCallback.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result, data));
         fileCallback = null;
