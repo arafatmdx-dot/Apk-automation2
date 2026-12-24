@@ -1,7 +1,11 @@
 using System;using System.Collections.Generic;using System.Globalization;using System.IO;using System.IO.Compression;using System.Linq;using System.Text;using System.Text.RegularExpressions;using System.Xml;
 namespace AtlHelper{
 public class AtlError:Exception{public AtlError(string m):base(m){}}
-public class LeaveJob{public string Id;public DateTime From,To;public string Type="";public string Status="";public string Note="";public int Days{get{return (To-From).Days+1;}}}
+public class LeaveJob{public string Id;public DateTime From,To;public string Type="";public string Status="";public string Note="";public List<DateTime> Duty=new List<DateTime>();
+ // extra-duty dates that belong to the days a..b: one per leave day when the counts match, else all of them
+ public List<DateTime> DutyFor(DateTime a,DateTime b){return Duty.Count==Days?Duty.Skip((a-From).Days).Take((b-a).Days+1).ToList():Duty.ToList();}
+ public string Reason{get{return Duty.Count==0?"":"Extra Duty: "+string.Join(", ",Duty.Select(d=>d.ToString("dd-MMM-yy",CultureInfo.InvariantCulture)));}}
+ public int Days{get{return (To-From).Days+1;}}}
 public class FixJob{public string Id;public DateTime From,To;public string Remarks="";public string In="",Out="";public string Filter="ABSENT";public string Status="";}
 public static class Txt{
  public static string Digits(string s){if(s==null)return "";var b=new StringBuilder();foreach(var c in s){if(c>='\u09E6'&&c<='\u09EF')b.Append((char)('0'+(c-'\u09E6')));else if(c=='\u2013'||c=='\u2014'||c=='\u2212')b.Append('-');else b.Append(c);}return b.ToString();}
@@ -31,8 +35,11 @@ public static class Txt{
   return line.Split(new[]{' ','\t'},StringSplitOptions.RemoveEmptyEntries).ToList();}
  static readonly string DateRx=@"^\d{1,2}([/.]\d{1,2}([/.]\d{2,4})?)?(-\d{1,2}([/.]\d{1,2}([/.]\d{2,4})?)?)?(,\d{1,2}([/.]\d{1,2}([/.]\d{2,4})?)?(-\d{1,2}([/.]\d{1,2}([/.]\d{2,4})?)?)?)*$";
  public static List<LeaveJob> LeaveLine(string line,int y,int m){var t=Tok(line);if(t.Count<2)throw new AtlError("এভাবে লিখুন: 0216 17 EL");if(!IsId(t[0]))throw new AtlError("আইডি ঠিক নেই: "+t[0]);
-  if(!Regex.IsMatch(t[1],DateRx))throw new AtlError("তারিখ ঠিক নেই: "+t[1]);string ty="";if(t.Count>2&&!TryType(string.Join(" ",t.Skip(2)),out ty))throw new AtlError("টাইপ ঠিক নেই: "+string.Join(" ",t.Skip(2)));
-  return Ranges(t[1],y,m).Select(r=>new LeaveJob{Id=NormId(t[0]),From=r.Item1,To=r.Item2,Type=ty}).ToList();}
+  if(!Regex.IsMatch(t[1],DateRx))throw new AtlError("তারিখ ঠিক নেই: "+t[1]);string ty="";var du=new List<DateTime>();if(t.Count>3&&Regex.IsMatch(t[t.Count-1],DateRx)){du=Dates(t[t.Count-1],y,m);t.RemoveAt(t.Count-1);t=t.Take(2).Concat(t.Skip(2).Where(q=>!Regex.IsMatch(q,"^(extra|duty|ed|extraduty|remarks?|:)$",RegexOptions.IgnoreCase))).ToList();}if(t.Count>2&&!TryType(string.Join(" ",t.Skip(2)),out ty))throw new AtlError("টাইপ ঠিক নেই: "+string.Join(" ",t.Skip(2)));
+  return WithDuty(Ranges(t[1],y,m).Select(r=>new LeaveJob{Id=NormId(t[0]),From=r.Item1,To=r.Item2,Type=ty}).ToList(),du);}
+ public static List<DateTime> Dates(string s,int y,int m){if(string.IsNullOrWhiteSpace(s))return new List<DateTime>();return Span(s,"",y,m).SelectMany(r=>Enumerable.Range(0,(r.Item2-r.Item1).Days+1).Select(i=>r.Item1.AddDays(i))).Distinct().ToList();}
+ // shares the extra-duty dates among the leaves; only a CO can carry them
+ public static List<LeaveJob> WithDuty(List<LeaveJob> js,List<DateTime> du){if(du.Count==0)return js;foreach(var j in js)if(j.Type!="CO"&&j.Type!="")throw new AtlError("Extra duty তারিখ শুধু CO-র জন্য, এখানে টাইপ "+j.Type+"।");int n=js.Sum(j=>j.Days),k=0;foreach(var j in js){j.Duty=n==du.Count?du.Skip(k).Take(j.Days).ToList():du.ToList();k+=j.Days;}return js;}
  public static string Time(string s){s=Digits(s).Trim();if(s=="")return "";double f;if(double.TryParse(s,NumberStyles.Float,CultureInfo.InvariantCulture,out f)&&f>0&&f<1){var ts=TimeSpan.FromMinutes(Math.Round(f*1440));return ts.Hours.ToString("00")+":"+ts.Minutes.ToString("00");}
   var x=Regex.Match(s,@"^(\d{1,2})(?:[:.]?(\d{2}))?(?::\d{2})?$");int h=x.Success?int.Parse(x.Groups[1].Value):99,mi=x.Success&&x.Groups[2].Success?int.Parse(x.Groups[2].Value):0;if(h>23||mi>59)throw new AtlError("টাইম ঠিক নেই: "+s);return h.ToString("00")+":"+mi.ToString("00");}
  public static List<FixJob> FixLine(string line,int y,int m){var t=Tok(line);if(t.Count<2)throw new AtlError("এভাবে লিখুন: 7793 10-20 Scrap Scort");if(!IsId(t[0]))throw new AtlError("আইডি ঠিক নেই: "+t[0]);if(!Regex.IsMatch(t[1],DateRx))throw new AtlError("তারিখ ঠিক নেই: "+t[1]);
@@ -42,15 +49,16 @@ public static class Txt{
 public static class Import{
  static string K(string s){return Regex.Replace((s??"").ToUpperInvariant(),@"[\s._:]","");}
  static int Col(string[] h,params string[] n){for(int i=0;i<h.Length;i++)if(n.Contains(K(h[i])))return i;return -1;}
- static readonly string[] ID={"ID","CODE","CODENO","EMPCODE","EMPID","EMPLOYEEID","আইডি"},FR={"FROM","START","STARTDATE","FROMDATE","DATE","DATES","তারিখ","শুরু"},TO={"TO","END","ENDDATE","TODATE","শেষ"},TY={"TYPE","LEAVETYPE","LEAVE","টাইপ"},RE={"REMARKS","REMARK","COMMENT","মন্তব্য","রিমার্কস"},IN={"IN","INTIME","TIMEIN"},OU={"OUT","OUTTIME","TIMEOUT"};
+ static readonly string[] ID={"ID","CODE","CODENO","EMPCODE","EMPID","EMPLOYEEID","আইডি"},FR={"FROM","START","STARTDATE","FROMDATE","DATE","DATES","তারিখ","শুরু"},TO={"TO","END","ENDDATE","TODATE","শেষ"},TY={"TYPE","LEAVETYPE","LEAVE","টাইপ"},RE={"REMARKS","REMARK","COMMENT","মন্তব্য","রিমার্কস"},ED={"EXTRADUTY","EXTRADUTYDATE","DUTY","DUTYDATE","REMARKS","REMARK","REASON"},IN={"IN","INTIME","TIMEIN"},OU={"OUT","OUTTIME","TIMEOUT"};
  static string G(string[] r,int c){return c>=0&&c<r.Length?(r[c]??"").Trim():"";}
  static int Header(List<string[]> g){for(int i=0;i<Math.Min(10,g.Count);i++)if(Col(g[i],ID)>=0&&Col(g[i],FR)>=0)return i;return -1;}
  static IEnumerable<Tuple<DateTime,DateTime>> Dates(string f,string t,int y,int m){if(t==""||t==f){double n;if(double.TryParse(f,NumberStyles.Float,CultureInfo.InvariantCulture,out n)&&n>40000){var d=Txt.Date(f,y,m);return new[]{Tuple.Create(d,d)};}
    if(Regex.IsMatch(f,@"^\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}$|^\d{4}-|[A-Za-z]")){var d=Txt.Date(f,y,m);return new[]{Tuple.Create(d,d)};}return Txt.Ranges(f.Replace(" ",""),y,m);}
   var a=Txt.Date(f,y,m);var b=Txt.Date(t,y,m);if(b<a)throw new AtlError("শেষ তারিখ শুরুর আগে");if((b-a).Days>60)throw new AtlError("৬০ দিনের বেশি");return new[]{Tuple.Create(a,b)};}
- public static List<LeaveJob> Leaves(List<string[]> g,int y,int m,List<string> err){int h=Header(g);var o=new List<LeaveJob>();int ci=0,cf=1,ct=2,cy=3;if(h>=0){ci=Col(g[h],ID);cf=Col(g[h],FR);ct=Col(g[h],TO);cy=Col(g[h],TY);}
+ static List<DateTime> Duty(string s,int y,int m){double n;return double.TryParse(s,NumberStyles.Float,CultureInfo.InvariantCulture,out n)&&n>40000||Regex.IsMatch(s,"[A-Za-z]")&&!s.Contains(",")?new List<DateTime>{Txt.Date(s,y,m)}:Txt.Dates(s,y,m);}
+ public static List<LeaveJob> Leaves(List<string[]> g,int y,int m,List<string> err){int h=Header(g);var o=new List<LeaveJob>();int ci=0,cf=1,ct=2,cy=3,cd=4;if(h>=0){cd=Col(g[h],ED);ci=Col(g[h],ID);cf=Col(g[h],FR);ct=Col(g[h],TO);cy=Col(g[h],TY);}
   for(int i=h+1;i<g.Count;i++){var r=g[i];if(r.All(x=>string.IsNullOrWhiteSpace(x)))continue;try{var id=Txt.NormId(G(r,ci));if(!Txt.IsId(id))throw new AtlError("আইডি ঠিক নেই: "+G(r,ci));string ty;if(!Txt.TryType(G(r,cy),out ty))throw new AtlError("টাইপ ঠিক নেই: "+G(r,cy));
-    foreach(var d in Dates(G(r,cf),G(r,ct),y,m))o.Add(new LeaveJob{Id=id,From=d.Item1,To=d.Item2,Type=ty});}catch(AtlError e){err.Add("সারি "+(i+1)+": "+e.Message);}}return o;}
+    o.AddRange(Txt.WithDuty(Dates(G(r,cf),G(r,ct),y,m).Select(d=>new LeaveJob{Id=id,From=d.Item1,To=d.Item2,Type=ty}).ToList(),Duty(G(r,cd),y,m)));}catch(AtlError e){err.Add("সারি "+(i+1)+": "+e.Message);}}return o;}
  public static List<FixJob> Fixes(List<string[]> g,int y,int m,List<string> err){int h=Header(g);var o=new List<FixJob>();int ci=0,cf=1,ct=2,cr=3,cn=4,cu=5;if(h>=0){ci=Col(g[h],ID);cf=Col(g[h],FR);ct=Col(g[h],TO);cr=Col(g[h],RE);cn=Col(g[h],IN);cu=Col(g[h],OU);}
   for(int i=h+1;i<g.Count;i++){var r=g[i];if(r.All(x=>string.IsNullOrWhiteSpace(x)))continue;try{var id=Txt.NormId(G(r,ci));if(!Txt.IsId(id))throw new AtlError("আইডি ঠিক নেই: "+G(r,ci));string a=Txt.Time(G(r,cn)),b=Txt.Time(G(r,cu));if((a=="")!=(b==""))throw new AtlError("IN আর OUT দুটোই লিখুন, নাহলে দুটোই খালি রাখুন");
     foreach(var d in Dates(G(r,cf),G(r,ct),y,m))o.Add(new FixJob{Id=id,From=d.Item1,To=d.Item2,Remarks=G(r,cr),In=a,Out=b});}catch(AtlError e){err.Add("সারি "+(i+1)+": "+e.Message);}}return o;}
@@ -132,13 +140,13 @@ public static class Files{
  public static string SaveRoster(string src,string dst,Roster r){bool xls=Path.GetExtension(src).ToLowerInvariant()==".xls"&&Type.GetTypeFromProgID("Excel.Application")!=null;dst=Path.ChangeExtension(dst,xls?".xls":".xlsx");if(xls)Xls.SaveRoster(src,dst,r);else Xlsx.Write(dst,"ROSTER",RosterGrid(r),new[]{10.0,30,5});return dst;}
 }
 public static class Rules{
- public static string LeaveType(string dept,string desig,decimal? cl,decimal? el,int days,string asked,out string note){note="";string d=(dept??"").ToUpperInvariant(),g=(desig??"").ToUpperInvariant();
-  if(asked!=""){if(asked=="CL"&&cl!=null&&cl<days){note="CL ব্যালেন্স "+cl+", লাগবে "+days;return null;}if(asked=="EL"&&el!=null&&el<days){note="EL ব্যালেন্স "+el+", লাগবে "+days;return null;}return asked;}
+ public static string LeaveType(string dept,string desig,decimal? cl,decimal? el,int days,string asked,out string note,decimal? sl=null){note="";string d=(dept??"").ToUpperInvariant(),g=(desig??"").ToUpperInvariant();
+  if(asked!=""){if(asked=="CL"&&cl!=null&&cl<days){note="CL ব্যালেন্স "+cl+", লাগবে "+days;return null;}if(asked=="SL"&&sl!=null&&sl<days){note="SL ব্যালেন্স "+sl+", লাগবে "+days;return null;}if(asked=="EL"&&el!=null&&el<days){note="EL ব্যালেন্স "+el+", লাগবে "+days;return null;}return asked;}
   if(d.Contains("SECURITY")||g.Contains("GUARD")||g.Contains("HELPER"))return "CO";
   if(d==""&&g==""){note="বিভাগ/পদ পড়া যায়নি, টাইপ নিজে লিখুন";return null;}if(cl==null||el==null){note="ব্যালেন্স পড়া যায়নি, টাইপ নিজে লিখুন";return null;}
   if(el>=days)return "EL";if(cl>=days)return "CL";note="ব্যালেন্স নেই (CL "+cl+", EL "+el+", লাগবে "+days+")";return null;}
  // the days of j that pass "keep", joined back into date ranges
- public static List<LeaveJob> Split(LeaveJob j,Func<DateTime,bool> keep){var o=new List<LeaveJob>();for(var d=j.From;d<=j.To;d=d.AddDays(1)){if(!keep(d))continue;var l=o.Count>0?o[o.Count-1]:null;if(l!=null&&l.To.AddDays(1)==d)l.To=d;else o.Add(new LeaveJob{Id=j.Id,From=d,To=d,Type=j.Type});}return o;}
+ public static List<LeaveJob> Split(LeaveJob j,Func<DateTime,bool> keep){var o=new List<LeaveJob>();for(var d=j.From;d<=j.To;d=d.AddDays(1)){if(!keep(d))continue;var l=o.Count>0?o[o.Count-1]:null;if(l!=null&&l.To.AddDays(1)==d)l.To=d;else o.Add(new LeaveJob{Id=j.Id,From=d,To=d,Type=j.Type});}foreach(var x in o)x.Duty=j.DutyFor(x.From,x.To);return o;}
  public static bool IsDup(string msg){var m=(msg??"").ToUpperInvariant();return Regex.IsMatch(m,@"\bALREADY\b|\bDUPLICATE\b|\bEXISTS?\b")&&!Regex.IsMatch(m,@"\bNOT\b");}
  public static bool Times(string dept,string shift,out string i,out string o,out string note){note="";i=o="";if((dept??"").ToUpperInvariant().Contains("SECURITY")){i="06:00";o="18:00";return true;}
   if(shift=="G1"){i="08:00";o="17:00";return true;}if(shift=="G2"||shift==""||shift==null){i="09:00";o="18:00";return true;}note="শিফট "+shift+"-এর টাইম জানা নেই, IN/OUT নিজে লিখুন";return false;}

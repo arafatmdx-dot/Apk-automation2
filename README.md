@@ -22,9 +22,11 @@ HR Assistant: ব্যবহারের নিয়ম
    0216 17 EL
    0343 23-26 CO
    0343 1,7,8,9 CO     (1, 7, 8 আর 9 তারিখ আলাদা আলাদা)
+   0343 23,24 CO 5,12  (শেষে extra duty-র তারিখ, REASON ঘরে বসে: 23 তারিখে 5, 24 তারিখে 12)
+   0216 20 SL          (SL = sick leave)
    0117 23-27          (টাইপ না দিলে: Security/Guard/Helper = CO, অন্যরা আগে EL, না থাকলে CL)
    যে দিনের লিভ আগেই এন্ট্রি আছে, সেই দিন বাদ যায়, বাকি দিন এন্ট্রি হয়।
-   Excel কলাম: ID, FROM, TO, TYPE
+   Excel কলাম: ID, FROM, TO, TYPE, EXTRA DUTY
 
 ২. হাজিরা ঠিক
    7793 10-20 Scrap Scort
