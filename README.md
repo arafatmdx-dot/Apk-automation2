@@ -54,6 +54,7 @@ ATL HR Helper: ব্যবহারের নিয়ম
    সর্বোচ্চ লোন = বেতন x 12 x 20%
    Adjustment Date = শেষ কিস্তির মাস। এখনো চললে পাশে (Running) লেখা থাকে।
    ফর্ম জমা হয় Loan_Forms ফোল্ডারে। ৮ বা ১০ EMI নিজে বাছবেন।
+   Application Date-এ ফর্ম পূরণের দিনের তারিখ নিজে বসে।
    Loan Amount লিখলে Deduction = Amount / EMI নিজে বসে, চাইলে বদলাবেন।
 
 সমস্যা হলে: "৫. Monthly Process" পাতার "ঘর পরীক্ষা করুন" চাপুন।
