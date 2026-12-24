@@ -1,5 +1,5 @@
 # Multi Muse (test)
-একটা Android app-এ একাধিক account, প্রতিটা আলাদা browser profile-এ।
-- তালিকায় ট্যাপ করলে খোলে, চেপে ধরলে বদলানো বা মোছা যায়।
-- Password সেভ করা ঐচ্ছিক; ফোনে encrypted থাকে, 🔑 চাপলে login form-এ বসে।
+Android browser, যেখানে প্রতিটা ট্যাব আলাদা browser profile: login, cookie বা password এক ট্যাব থেকে অন্য ট্যাবে যায় না।
+- ট্যাব নিজে থেকে সেভ থাকে। চেপে ধরলে নাম বদলানো বা মোছা যায়।
+- Password সেভ করা ঐচ্ছিক; ফোনে encrypted থাকে, আর যে site-এ সেভ করা শুধু সেখানেই বসে।
 - তৈরি APK থাকে `release/MultiMuse.apk`-এ।

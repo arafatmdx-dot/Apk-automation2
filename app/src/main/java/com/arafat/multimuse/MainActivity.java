@@ -6,7 +6,6 @@ import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.text.Editable;
-import android.text.InputType;
 import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
@@ -17,20 +16,16 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.TextView;
-import android.widget.Toast;
 import androidx.webkit.Profile;
 import androidx.webkit.ProfileStore;
 import androidx.webkit.WebViewFeature;
-import java.security.GeneralSecurityException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
-import java.util.UUID;
 
-/** The account list: tap to open, hold to edit or delete. */
+/** The saved tabs: tap to open, hold to rename or delete. */
 public class MainActivity extends LockedActivity {
-    private static final String DEFAULT_URL = "https://muse.ai";
     private static final int[] COLORS = {
         0xFF1F4E5F, 0xFFB5523B, 0xFF4F6D3A, 0xFF6B4E8E, 0xFFA8751A, 0xFF2F6DA8, 0xFF9C3D6B, 0xFF4A4A4A };
 
@@ -61,8 +56,8 @@ public class MainActivity extends LockedActivity {
         title.setTextSize(20);
         bar.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         Button add = new Button(this);
-        add.setText("+ যোগ করুন");
-        add.setOnClickListener(v -> edit(null));
+        add.setText("+ নতুন ট্যাব");
+        add.setOnClickListener(v -> openId(store.newTab()));
         bar.addView(add);
         root.addView(bar);
 
@@ -81,7 +76,7 @@ public class MainActivity extends LockedActivity {
 
         ListView list = new ListView(this);
         list.setAdapter(adapter);
-        list.setOnItemClickListener((p, v, pos, id) -> open(shown.get(pos)));
+        list.setOnItemClickListener((p, v, pos, id) -> openId(shown.get(pos).id));
         list.setOnItemLongClickListener((p, v, pos, id) -> { menu(shown.get(pos)); return true; });
         root.addView(list, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
 
@@ -97,67 +92,35 @@ public class MainActivity extends LockedActivity {
         adapter.notifyDataSetChanged();
     }
 
-    private void open(Account a) {
-        startActivity(new Intent(this, BrowserActivity.class)
-            .putExtra("id", a.id).putExtra("name", a.name).putExtra("url", a.url).putExtra("profile", a.profile()));
+    private void openId(String id) {
+        startActivity(new Intent(this, BrowserActivity.class).putExtra("id", id));
+    }
+
+    /** The browser window changes names and pages, so read the list again on every return. */
+    @Override protected void onStart() {
+        super.onStart();
+        all = store.load();
+        refresh();
     }
 
     private void menu(Account a) {
         new AlertDialog.Builder(this).setTitle(a.name)
-            .setItems(new String[] {"নাম, ঠিকানা বা password বদলান", "মুছে ফেলুন"}, (d, which) -> {
-                if (which == 0) edit(a); else confirmDelete(a);
+            .setItems(new String[] {"নাম বদলান", "মুছে ফেলুন"}, (d, which) -> {
+                if (which == 0) rename(a); else confirmDelete(a);
             }).show();
     }
 
-    private void edit(Account existing) {
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(20), dp(8), dp(20), 0);
+    private void rename(Account a) {
         EditText name = new EditText(this);
-        name.setHint("নাম");
         name.setSingleLine(true);
-        EditText url = new EditText(this);
-        url.setHint("ঠিকানা");
-        url.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
-        name.setText(existing == null ? "" : existing.name);
-        url.setText(existing == null ? DEFAULT_URL : existing.url);
-        box.addView(name);
-        box.addView(url);
-        boolean saved = existing != null && vault.has(existing.id);
-        EditText user = new EditText(this);
-        user.setHint(saved ? "Email (সেভ আছে, বদলাতে লিখুন)" : "Email (ঐচ্ছিক)");
-        user.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
-        EditText pass = new EditText(this);
-        pass.setHint(saved ? "Password (সেভ আছে, বদলাতে লিখুন)" : "Password (ঐচ্ছিক)");
-        pass.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        box.addView(user);
-        box.addView(pass);
-        new AlertDialog.Builder(this)
-            .setTitle(existing == null ? "নতুন account" : "বদলান")
-            .setView(box)
+        name.setText(a.name);
+        new AlertDialog.Builder(this).setTitle("ট্যাবের নাম").setView(name)
             .setNegativeButton("বাতিল", null)
             .setPositiveButton("সেভ", (d, w) -> {
                 String n = name.getText().toString().trim();
-                String u = url.getText().toString().trim();
-                if (!u.contains("://")) u = "https://" + u;
-                if (n.isEmpty() || !u.startsWith("https://") || u.length() < 12) {
-                    toast("নাম আর সঠিক https ঠিকানা দিন");
-                    return;
-                }
-                String id = existing == null ? UUID.randomUUID().toString() : existing.id;
-                String newUser = user.getText().toString().trim();
-                String newPass = pass.getText().toString();
-                if (!newUser.isEmpty() || !newPass.isEmpty()) {
-                    try {
-                        String[] old = vault.get(id);
-                        vault.put(id, newUser.isEmpty() && old != null ? old[0] : newUser,
-                            newPass.isEmpty() && old != null ? old[1] : newPass);
-                    } catch (GeneralSecurityException e) {
-                        toast("Password সেভ হয়নি, আবার চেষ্টা করুন");
-                    }
-                }
-                if (existing == null) all.add(new Account(id, n, u));
-                else { existing.name = n; existing.url = u; }
+                if (n.isEmpty()) return;
+                a.name = n;
+                a.named = true;
                 store.save(all);
                 refresh();
             }).show();
@@ -166,11 +129,11 @@ public class MainActivity extends LockedActivity {
     private void confirmDelete(Account a) {
         new AlertDialog.Builder(this)
             .setTitle(a.name + " মুছবেন?")
-            .setMessage("এই ফোন থেকে এর login ও সেভ করা password মুছে যাবে। আসল Muse account মুছবে না।")
+            .setMessage("এই ফোন থেকে এর login ও সেভ করা password মুছে যাবে। আসল account মুছবে না।")
             .setNegativeButton("না", null)
             .setPositiveButton("মুছুন", (d, w) -> {
                 all.remove(a);
-                vault.remove(a.id);
+                vault.removeTab(a.id);
                 store.save(all);
                 Set<String> pending = store.pendingDeletes();
                 pending.add(a.profile());
@@ -204,8 +167,6 @@ public class MainActivity extends LockedActivity {
         store.setPendingDeletes(pending);
     }
 
-    private void toast(String s) { Toast.makeText(this, s, Toast.LENGTH_LONG).show(); }
-
     private class RowAdapter extends BaseAdapter {
         @Override public int getCount() { return shown.size(); }
         @Override public Object getItem(int i) { return shown.get(i); }
@@ -228,13 +189,14 @@ public class MainActivity extends LockedActivity {
                 row.addView(name);
             }
             Account a = shown.get(i);
+            String host = android.net.Uri.parse(a.url).getHost();
             TextView badge = (TextView) row.getChildAt(0);
             GradientDrawable circle = new GradientDrawable();
             circle.setShape(GradientDrawable.OVAL);
             circle.setColor(COLORS[Math.floorMod(a.id.hashCode(), COLORS.length)]);
             badge.setBackground(circle);
             badge.setText(a.name.substring(0, a.name.offsetByCodePoints(0, 1)).toUpperCase(Locale.ROOT));
-            ((TextView) row.getChildAt(1)).setText(a.name);
+            ((TextView) row.getChildAt(1)).setText(host == null ? a.name : a.name + "\n" + host);
             return row;
         }
     }

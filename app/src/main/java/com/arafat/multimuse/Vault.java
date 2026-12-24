@@ -22,9 +22,12 @@ class Vault {
 
     Vault(Context c) { prefs = c.getSharedPreferences("vault", Context.MODE_PRIVATE); }
 
-    boolean has(String id) { return prefs.contains(id); }
-
-    void remove(String id) { prefs.edit().remove(id).apply(); }
+    /** Forgets every password saved in this tab. */
+    void removeTab(String tab) {
+        SharedPreferences.Editor e = prefs.edit();
+        for (String k : prefs.getAll().keySet()) if (k.equals(tab) || k.startsWith(tab + "|")) e.remove(k);
+        e.apply();
+    }
 
     void put(String id, String user, String pass) throws GeneralSecurityException {
         String json;

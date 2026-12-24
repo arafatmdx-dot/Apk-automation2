@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -22,7 +23,8 @@ class Store {
             JSONArray a = new JSONArray(prefs.getString("list", "[]"));
             for (int i = 0; i < a.length(); i++) {
                 JSONObject o = a.getJSONObject(i);
-                out.add(new Account(o.getString("id"), o.getString("name"), o.getString("url")));
+                out.add(new Account(o.getString("id"), o.getString("name"), o.getString("url"),
+                    o.optBoolean("named", true)));
             }
         } catch (JSONException e) {
             throw new IllegalStateException("Account list is damaged", e);
@@ -34,12 +36,27 @@ class Store {
         JSONArray a = new JSONArray();
         try {
             for (Account x : list) {
-                a.put(new JSONObject().put("id", x.id).put("name", x.name).put("url", x.url));
+                a.put(new JSONObject().put("id", x.id).put("name", x.name).put("url", x.url)
+                    .put("named", x.named));
             }
         } catch (JSONException e) {
             throw new IllegalStateException(e);
         }
         prefs.edit().putString("list", a.toString()).apply();
+    }
+
+    Account find(List<Account> list, String id) {
+        for (Account a : list) if (a.id.equals(id)) return a;
+        return null;
+    }
+
+    /** Adds a tab with a fresh, empty profile and returns its id. */
+    String newTab() {
+        List<Account> all = load();
+        Account a = new Account(UUID.randomUUID().toString(), "নতুন ট্যাব", "https://www.google.com", false);
+        all.add(a);
+        save(all);
+        return a.id;
     }
 
     Set<String> pendingDeletes() { return new HashSet<>(prefs.getStringSet("pending", new HashSet<>())); }
