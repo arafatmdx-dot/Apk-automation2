@@ -1,19 +1,19 @@
-# ATL HR Helper
+# HR Assistant
 
 ATL HR সফটওয়্যারে লিভ, হাজিরা, রোস্টার, স্যান্ডউইচ absent, Monthly Process আর লোন ফর্মের কাজ করার Windows প্রোগ্রাম (C# WinForms)। Claude বা ইন্টারনেট লাগে না।
 
-**ডাউনলোড:** `release/ATL_HR_Helper.zip`
+**ডাউনলোড:** `release/HR_Assistant.zip`
 
 কর্মীদের নাম ও শিফটের তালিকা এখানে রাখা হয়নি। এখান থেকে নামালে একবার "৩. রোস্টার" পাতায় "এই মাসের শিফট মনে রাখুন" দিয়ে রোস্টার ফাইলটি দেখিয়ে দিন।
 
 `src` মূল কোড, `data` লোন ফর্মের নমুনা, `build.sh` বানানোর কমান্ড।
 
 ```
-ATL HR Helper: ব্যবহারের নিয়ম
+HR Assistant: ব্যবহারের নিয়ম
 
 শুরু
 1. ZIP-এ ডান ক্লিক করে Extract All দিন। ফোল্ডারটি Desktop বা Documents-এ রাখুন।
-2. ATL HR খুলে লগইন করুন, তারপর ATL_HR_Helper.exe চালান।
+2. ATL HR খুলে লগইন করুন, তারপর HR Assistant.exe চালান।
    Windows "protected your PC" দেখালে: More info > Run anyway।
 3. Avro চালু থাকলে English মোডে রাখুন।
 4. চলার সময় মাউস-কীবোর্ড ধরবেন না। থামাতে Esc চাপুন।
@@ -59,5 +59,5 @@ ATL HR Helper: ব্যবহারের নিয়ম
    Loan Amount লিখলে Deduction = Amount / EMI নিজে বসে, চাইলে বদলাবেন।
 
 সমস্যা হলে: "৫. Monthly Process" পাতার "ঘর পরীক্ষা করুন" চাপুন।
-ATL_HR_Helper_Data ফোল্ডারে diagnostic.txt তৈরি হবে।
+HR_Assistant_Data ফোল্ডারে diagnostic.txt তৈরি হবে।
 ```

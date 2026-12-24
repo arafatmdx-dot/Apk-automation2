@@ -1,10 +1,10 @@
 using System;using System.Collections.Generic;using System.ComponentModel;using System.Diagnostics;using System.Drawing;using System.Globalization;using System.IO;using System.Linq;using System.Text;using System.Text.RegularExpressions;using System.Threading;using System.Windows.Forms;
 namespace AtlHelper{
-static class Data{public static string Dir=FindDir();
+static class Data{public static string Dir;
  // the program was called ATL HR Helper up to 1.5: its data folder is taken over, so the log and saved leaves stay
  static string FindDir(){var b=AppDomain.CurrentDomain.BaseDirectory;string n=Path.Combine(b,"HR_Assistant_Data"),o=Path.Combine(b,"ATL_HR_Helper_Data");if(!Directory.Exists(n)&&Directory.Exists(o))try{Directory.Move(o,n);}catch{return o;}return n;}static string F(string n){return Path.Combine(Dir,n);}
  public static Dictionary<string,string> Set=new Dictionary<string,string>();public static Roster Shifts;
- public static void Load(){Directory.CreateDirectory(Dir);Atl.DumpDir=Dir;if(File.Exists(F("settings.txt")))foreach(var l in File.ReadAllLines(F("settings.txt"))){int i=l.IndexOf('=');if(i>0)Set[l.Substring(0,i)]=l.Substring(i+1).Replace("\\n","\n");}try{LoadShifts();}catch{}}
+ public static void Load(){Dir=FindDir();Directory.CreateDirectory(Dir);Atl.DumpDir=Dir;if(File.Exists(F("settings.txt")))foreach(var l in File.ReadAllLines(F("settings.txt"))){int i=l.IndexOf('=');if(i>0)Set[l.Substring(0,i)]=l.Substring(i+1).Replace("\\n","\n");}try{LoadShifts();}catch{}}
  public static void Save(){File.WriteAllLines(F("settings.txt"),Set.Select(k=>k.Key+"="+k.Value.Replace("\r","").Replace("\n","\\n")).ToArray(),Encoding.UTF8);}
  public static string Get(string k,string d){string v;return Set.TryGetValue(k,out v)?v:d;}
  public static void SaveShifts(Roster r){Shifts=r;File.WriteAllLines(F("shifts.csv"),new[]{r.Year+","+r.Month}.Concat(r.Rows.Select(x=>x.Id+","+x.Name.Replace(","," ")+","+string.Join(",",x.Codes))).ToArray(),Encoding.UTF8);}
