@@ -1,0 +1,26 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'com.arafat.multimuse'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'com.arafat.multimuse'
+        minSdk 26
+        targetSdk 34
+        versionCode 1
+        versionName '0.1-test'
+    }
+    // Fixed test key, so an update installs over the old app and logins survive.
+    signingConfigs {
+        debug {
+            storeFile file('test.keystore')
+            storePassword 'android'
+            keyAlias 'test'
+            keyPassword 'android'
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+dependencies { implementation 'androidx.webkit:webkit:1.12.1' }
