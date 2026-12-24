@@ -20,10 +20,14 @@ import android.widget.Toast;
 import androidx.webkit.Profile;
 import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
+import java.security.GeneralSecurityException;
+import org.json.JSONObject;
 
 /** Shows one account in its own isolated browser profile. */
 public class BrowserActivity extends LockedActivity {
     private static final int REQ_FILE = 1;
+    /** The only sites a saved password may be typed into. */
+    private static final String[] LOGIN_SITES = {"muse.ai", "meta.com", "facebook.com", "instagram.com"};
     private WebView web;
     private Profile profile;
     private ValueCallback<Uri[]> fileCallback;
@@ -66,6 +70,10 @@ public class BrowserActivity extends LockedActivity {
         label.setPadding(dp(10), 0, dp(10), 0);
         label.setText(name);
         bar.addView(label, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        Button fill = new Button(this);
+        fill.setText("🔑");
+        fill.setOnClickListener(v -> fillLogin());
+        bar.addView(fill, new LinearLayout.LayoutParams(dp(52), ViewGroup.LayoutParams.WRAP_CONTENT));
         Button reload = new Button(this);
         reload.setText("↻");
         reload.setOnClickListener(v -> web.reload());
@@ -111,6 +119,41 @@ public class BrowserActivity extends LockedActivity {
         if (fileCallback == null) return;
         fileCallback.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result, data));
         fileCallback = null;
+    }
+
+    /** Types the saved email and password into the login form. The person presses Log in. */
+    private void fillLogin() {
+        String url = web.getUrl();
+        Uri uri = Uri.parse(url == null ? "" : url);
+        String host = uri.getHost();
+        boolean ok = false;
+        if (host != null && "https".equals(uri.getScheme())) {
+            for (String s : LOGIN_SITES) ok |= host.equals(s) || host.endsWith("." + s);
+        }
+        if (!ok) { toast("এই site-এ password বসানো হবে না"); return; }
+        String[] login;
+        try {
+            login = new Vault(this).get(getIntent().getStringExtra("id"));
+        } catch (GeneralSecurityException e) {
+            toast("সেভ করা password পড়া যায়নি, আবার সেভ করুন");
+            return;
+        }
+        if (login == null) { toast("এই account-এর password সেভ করা নেই"); return; }
+        // The host is checked again inside the page, in case it moved on in the meantime.
+        String js = "(function(h,u,p){if(location.hostname!==h||location.protocol!=='https:')return 0;"
+            + "var set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set,n=0;"
+            + "function put(e,v){if(!e||!v)return;set.call(e,v);"
+            + "e.dispatchEvent(new Event('input',{bubbles:true}));"
+            + "e.dispatchEvent(new Event('change',{bubbles:true}));n++;}"
+            + "function vis(q){return Array.from(document.querySelectorAll(q))"
+            + ".filter(function(e){return e.offsetParent!==null&&!e.disabled;})[0];}"
+            + "put(vis('input[type=email],input[autocomplete~=username],input[name=email],input[name=username]')"
+            + "||(vis('input[type=password]')?vis('input[type=text]'):null),u);"
+            + "put(vis('input[type=password]'),p);return n;})("
+            + JSONObject.quote(host) + "," + JSONObject.quote(login[0]) + "," + JSONObject.quote(login[1]) + ")";
+        web.evaluateJavascript(js, r -> {
+            if ("0".equals(r)) toast("এই পাতায় login-এর ঘর পাওয়া যায়নি");
+        });
     }
 
     @Override public void onBackPressed() {

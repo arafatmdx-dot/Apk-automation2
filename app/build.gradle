@@ -6,8 +6,8 @@ android {
         applicationId 'com.arafat.multimuse'
         minSdk 26
         targetSdk 34
-        versionCode 1
-        versionName '0.1-test'
+        versionCode 2
+        versionName '0.2-test'
     }
     // Fixed test key, so an update installs over the old app and logins survive.
     signingConfigs {
@@ -18,6 +18,8 @@ android {
             keyPassword 'android'
         }
     }
+    // Holds logins, so nobody can read its data over a USB cable.
+    buildTypes { debug { debuggable false } }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17

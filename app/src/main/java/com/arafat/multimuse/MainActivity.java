@@ -21,6 +21,7 @@ import android.widget.Toast;
 import androidx.webkit.Profile;
 import androidx.webkit.ProfileStore;
 import androidx.webkit.WebViewFeature;
+import java.security.GeneralSecurityException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -34,6 +35,7 @@ public class MainActivity extends LockedActivity {
         0xFF1F4E5F, 0xFFB5523B, 0xFF4F6D3A, 0xFF6B4E8E, 0xFFA8751A, 0xFF2F6DA8, 0xFF9C3D6B, 0xFF4A4A4A };
 
     private Store store;
+    private Vault vault;
     private List<Account> all;
     private final List<Account> shown = new ArrayList<>();
     private String query = "";
@@ -43,6 +45,7 @@ public class MainActivity extends LockedActivity {
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         store = new Store(this);
+        vault = new Vault(this);
         all = store.load();
         erasePending();
 
@@ -96,12 +99,12 @@ public class MainActivity extends LockedActivity {
 
     private void open(Account a) {
         startActivity(new Intent(this, BrowserActivity.class)
-            .putExtra("name", a.name).putExtra("url", a.url).putExtra("profile", a.profile()));
+            .putExtra("id", a.id).putExtra("name", a.name).putExtra("url", a.url).putExtra("profile", a.profile()));
     }
 
     private void menu(Account a) {
         new AlertDialog.Builder(this).setTitle(a.name)
-            .setItems(new String[] {"নাম বা ঠিকানা বদলান", "মুছে ফেলুন"}, (d, which) -> {
+            .setItems(new String[] {"নাম, ঠিকানা বা password বদলান", "মুছে ফেলুন"}, (d, which) -> {
                 if (which == 0) edit(a); else confirmDelete(a);
             }).show();
     }
@@ -120,6 +123,15 @@ public class MainActivity extends LockedActivity {
         url.setText(existing == null ? DEFAULT_URL : existing.url);
         box.addView(name);
         box.addView(url);
+        boolean saved = existing != null && vault.has(existing.id);
+        EditText user = new EditText(this);
+        user.setHint(saved ? "Email (সেভ আছে, বদলাতে লিখুন)" : "Email (ঐচ্ছিক)");
+        user.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
+        EditText pass = new EditText(this);
+        pass.setHint(saved ? "Password (সেভ আছে, বদলাতে লিখুন)" : "Password (ঐচ্ছিক)");
+        pass.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        box.addView(user);
+        box.addView(pass);
         new AlertDialog.Builder(this)
             .setTitle(existing == null ? "নতুন account" : "বদলান")
             .setView(box)
@@ -132,7 +144,19 @@ public class MainActivity extends LockedActivity {
                     toast("নাম আর সঠিক https ঠিকানা দিন");
                     return;
                 }
-                if (existing == null) all.add(new Account(UUID.randomUUID().toString(), n, u));
+                String id = existing == null ? UUID.randomUUID().toString() : existing.id;
+                String newUser = user.getText().toString().trim();
+                String newPass = pass.getText().toString();
+                if (!newUser.isEmpty() || !newPass.isEmpty()) {
+                    try {
+                        String[] old = vault.get(id);
+                        vault.put(id, newUser.isEmpty() && old != null ? old[0] : newUser,
+                            newPass.isEmpty() && old != null ? old[1] : newPass);
+                    } catch (GeneralSecurityException e) {
+                        toast("Password সেভ হয়নি, আবার চেষ্টা করুন");
+                    }
+                }
+                if (existing == null) all.add(new Account(id, n, u));
                 else { existing.name = n; existing.url = u; }
                 store.save(all);
                 refresh();
@@ -142,10 +166,11 @@ public class MainActivity extends LockedActivity {
     private void confirmDelete(Account a) {
         new AlertDialog.Builder(this)
             .setTitle(a.name + " মুছবেন?")
-            .setMessage("এই ফোন থেকে এর login মুছে যাবে। আসল Muse account মুছবে না।")
+            .setMessage("এই ফোন থেকে এর login ও সেভ করা password মুছে যাবে। আসল Muse account মুছবে না।")
             .setNegativeButton("না", null)
             .setPositiveButton("মুছুন", (d, w) -> {
                 all.remove(a);
+                vault.remove(a.id);
                 store.save(all);
                 Set<String> pending = store.pendingDeletes();
                 pending.add(a.profile());

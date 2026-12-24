@@ -1,6 +1,6 @@
 package com.arafat.multimuse;
 
-/** One saved person. Passwords are never stored: the web session keeps the login. */
+/** One saved person. The login itself lives in the web session; a saved password is in Vault. */
 class Account {
     final String id;
     String name;
