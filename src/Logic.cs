@@ -136,7 +136,10 @@ public static class Rules{
   if(asked!=""){if(asked=="CL"&&cl!=null&&cl<days){note="CL ব্যালেন্স "+cl+", লাগবে "+days;return null;}if(asked=="EL"&&el!=null&&el<days){note="EL ব্যালেন্স "+el+", লাগবে "+days;return null;}return asked;}
   if(d.Contains("SECURITY")||g.Contains("GUARD")||g.Contains("HELPER"))return "CO";
   if(d==""&&g==""){note="বিভাগ/পদ পড়া যায়নি, টাইপ নিজে লিখুন";return null;}if(cl==null||el==null){note="ব্যালেন্স পড়া যায়নি, টাইপ নিজে লিখুন";return null;}
-  if(cl>=days)return "CL";if(el>=days)return "EL";note="ব্যালেন্স নেই (CL "+cl+", EL "+el+", লাগবে "+days+")";return null;}
+  if(el>=days)return "EL";if(cl>=days)return "CL";note="ব্যালেন্স নেই (CL "+cl+", EL "+el+", লাগবে "+days+")";return null;}
+ // the days of j that pass "keep", joined back into date ranges
+ public static List<LeaveJob> Split(LeaveJob j,Func<DateTime,bool> keep){var o=new List<LeaveJob>();for(var d=j.From;d<=j.To;d=d.AddDays(1)){if(!keep(d))continue;var l=o.Count>0?o[o.Count-1]:null;if(l!=null&&l.To.AddDays(1)==d)l.To=d;else o.Add(new LeaveJob{Id=j.Id,From=d,To=d,Type=j.Type});}return o;}
+ public static bool IsDup(string msg){var m=(msg??"").ToUpperInvariant();return Regex.IsMatch(m,@"\bALREADY\b|\bDUPLICATE\b|\bEXISTS?\b")&&!Regex.IsMatch(m,@"\bNOT\b");}
  public static bool Times(string dept,string shift,out string i,out string o,out string note){note="";i=o="";if((dept??"").ToUpperInvariant().Contains("SECURITY")){i="06:00";o="18:00";return true;}
   if(shift=="G1"){i="08:00";o="17:00";return true;}if(shift=="G2"||shift==""||shift==null){i="09:00";o="18:00";return true;}note="শিফট "+shift+"-এর টাইম জানা নেই, IN/OUT নিজে লিখুন";return false;}
 }// ---- loan form
