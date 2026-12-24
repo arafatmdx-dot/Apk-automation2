@@ -24,7 +24,7 @@ public class Atl{
  void Nap(int ms){ms*=Slow;var e=Environment.TickCount+ms;do{Chk();Thread.Sleep(Math.Min(40,Math.Max(1,ms)));}while(Environment.TickCount<e);}
  void Chk(){if((W.GetAsyncKeyState(0x7B)&0x8000)!=0||(!sendingEsc&&(W.GetAsyncKeyState(0x1B)&0x8000)!=0))Stop=true;if(Stop)throw new Stopped();}
  bool sendingEsc;
- public static IntPtr FindMain(){IntPtr f=IntPtr.Zero;W.EnumWindows((h,l)=>{if(W.IsWindowVisible(h)){var t=W.Text(h);if(t.StartsWith("ATL HR",StringComparison.OrdinalIgnoreCase)&&!W.Class(h).Contains("32770")){uint p;W.GetWindowThreadProcessId(h,out p);if(p!=(uint)Process.GetCurrentProcess().Id){f=h;return false;}}}return true;},IntPtr.Zero);return f;}
+ public static IntPtr FindMain(){IntPtr f=IntPtr.Zero;W.EnumWindows((h,l)=>{if(W.IsWindowVisible(h)){var t=W.Text(h);if(t.StartsWith("ATL HR",StringComparison.OrdinalIgnoreCase)&&!t.StartsWith("ATL HR Helper")&&!W.Class(h).Contains("32770")){uint p;W.GetWindowThreadProcessId(h,out p);if(p!=(uint)Process.GetCurrentProcess().Id){f=h;return false;}}}return true;},IntPtr.Zero);return f;}
  public void Connect(){main=FindMain();if(main==IntPtr.Zero)throw new AtlError("ATL HR খোলা পাওয়া যায়নি। আগে ATL HR খুলে লগইন করুন।");W.GetWindowThreadProcessId(main,out pid);
   if(W.IsIconic(main))W.ShowWindow(main,3);else if(!W.IsZoomed(main)&&Environment.GetEnvironmentVariable("ATLH_NOMAX")==null)W.ShowWindow(main,3);Front();Nap(400);var d=Dialog();if(d!=null)throw new AtlError("ATL HR-এ একটা বার্তা খোলা আছে: \""+d.Msg+"\"। আগে সেটা বন্ধ করুন।");}
  bool Ours(IntPtr h){uint p;W.GetWindowThreadProcessId(h,out p);return p==pid;}
