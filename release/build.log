@@ -25,49 +25,49 @@ Daemon will be stopped at the end of the build
 > Task :app:processDebugMainManifest
 > Task :app:processDebugManifest
 > Task :app:extractProguardFiles
-> Task :app:mergeDebugJniLibFolders
-> Task :app:mergeDebugNativeLibs NO-SOURCE
-> Task :app:stripDebugDebugSymbols NO-SOURCE
-> Task :app:extractDebugNativeSymbolTables NO-SOURCE
-> Task :app:mergeDebugNativeDebugMetadata NO-SOURCE
-> Task :app:mergeDebugArtProfile
 > Task :app:processDebugManifestForPackage
-> Task :app:desugarDebugFileDependencies
-> Task :app:mergeDebugStartupProfile
-> Task :app:mergeDebugShaders
-> Task :app:checkDebugDuplicateClasses
+> Task :app:mergeDebugJniLibFolders
 > Task :app:processDebugResources
-> Task :app:mergeExtDexDebug
+> Task :app:mergeDebugNativeLibs NO-SOURCE
 
 > Task :app:compileDebugJavaWithJavac
 Note: Some input files use or override a deprecated API.
 Note: Recompile with -Xlint:deprecation for details.
 
 > Task :app:generateDebugLintVitalReportModel
+> Task :app:stripDebugDebugSymbols NO-SOURCE
+> Task :app:extractDebugNativeSymbolTables NO-SOURCE
+> Task :app:mergeDebugNativeDebugMetadata NO-SOURCE
+> Task :app:mergeDebugArtProfile
+> Task :app:desugarDebugFileDependencies
 > Task :app:dexBuilderDebug
+> Task :app:lintVitalAnalyzeDebug
 > Task :app:mergeDebugGlobalSynthetics
+> Task :app:mergeDebugStartupProfile
+> Task :app:checkDebugDuplicateClasses
+> Task :app:mergeDebugShaders
 > Task :app:compileDebugShaders NO-SOURCE
 > Task :app:generateDebugAssets UP-TO-DATE
 > Task :app:mergeDebugAssets
 > Task :app:compressDebugAssets
+> Task :app:lintVitalReportDebug
 > Task :app:extractDebugVersionControlInfo
+> Task :app:lintVitalDebug
 > Task :app:processDebugJavaRes NO-SOURCE
-> Task :app:mergeDebugJavaResource
 > Task :app:collectDebugDependencies
+> Task :app:optimizeDebugResources
 > Task :app:sdkDebugDependencyData
 > Task :app:validateSigningDebug
 > Task :app:writeDebugAppMetadata
 > Task :app:writeDebugSigningConfigVersions
-> Task :app:optimizeDebugResources
+> Task :app:mergeDebugJavaResource
+> Task :app:mergeExtDexDebug
 > Task :app:mergeDexDebug
 > Task :app:compileDebugArtProfile
 > Task :app:packageDebug
 > Task :app:createDebugApkListingFileRedirect
-> Task :app:lintVitalAnalyzeDebug
-> Task :app:lintVitalReportDebug
-> Task :app:lintVitalDebug
 > Task :app:assembleDebug
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run-1798116780231.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run-1798132425168.json
 
-BUILD SUCCESSFUL in 52s
+BUILD SUCCESSFUL in 54s
 43 actionable tasks: 43 executed
