@@ -388,8 +388,9 @@ public class MainActivity extends BaseActivity {
             words.addView(label((host == null ? "" : host) + (a.group.isEmpty() ? "" : " · " + a.group)
                 + (a.pc ? " · PC" : " · Mobile"), 13, sub));
             String when = a.lastOpened == 0 ? "এই version-এ এখনো খোলেননি"
-                : (last ? "শেষ খোলা: " : "") + DateUtils.getRelativeTimeSpanString(a.lastOpened,
-                    System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS) + " · " + a.opens + " বার";
+                : (last ? "শেষ খোলা: " : "") + (System.currentTimeMillis() - a.lastOpened < DateUtils.MINUTE_IN_MILLIS
+                    ? "এইমাত্র" : DateUtils.getRelativeTimeSpanString(a.lastOpened,
+                        System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)) + " · " + a.opens + " বার";
             words.addView(label(when, 13, last ? strong : sub));
             if (a.remindAt != 0) words.addView(label("⏰ " + DateUtils.formatDateTime(MainActivity.this, a.remindAt,
                 DateUtils.FORMAT_SHOW_TIME | DateUtils.FORMAT_SHOW_DATE | DateUtils.FORMAT_ABBREV_ALL), 13, strong));

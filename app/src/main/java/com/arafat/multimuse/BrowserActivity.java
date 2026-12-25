@@ -507,8 +507,10 @@ public class BrowserActivity extends BaseActivity {
         if (tab == null) return;
         tab.url = url;
         String title = l.web.getTitle();
-        if (!tab.named && title != null && !title.trim().isEmpty()) tab.name = title.trim();
+        boolean renamed = !tab.named && title != null && !title.trim().isEmpty() && !title.trim().equals(tab.name);
+        if (renamed) tab.name = title.trim();
         store.save(all);
+        if (renamed && active != null) drawDock();
     }
 
     private void showMenu(View anchor) {

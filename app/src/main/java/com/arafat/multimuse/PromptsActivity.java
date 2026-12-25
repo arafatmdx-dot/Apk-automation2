@@ -57,6 +57,7 @@ public class PromptsActivity extends BaseActivity {
         bar.addView(label("Prompt library", 20, 0xFFFFFFFF),
             new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         Button add = new Button(this);
+        add.setAllCaps(false);
         add.setText("+ নতুন prompt");
         add.setOnClickListener(v -> edit(null));
         bar.addView(add);

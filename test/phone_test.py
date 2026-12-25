@@ -36,7 +36,7 @@ def nodes():
 def find(want, tries=8):
     for _ in range(tries):
         for n in nodes():
-            if n.get('package') in (PKG, 'com.google.android.permissioncontroller') and (want in n.get('text') or want in n.get('content-desc')): return n
+            if (n.get('package') == PKG or 'permissioncontroller' in n.get('package')) and (want in n.get('text') or want in n.get('content-desc')): return n
         time.sleep(1)
 def tap(want, long=False):
     n = find(want)
@@ -85,7 +85,13 @@ try:
     tap('Site alice মেনু'); tap('মুছে ফেলুন'); tap('মুছুন'); time.sleep(2)
     check('delete removes only that tab', find('Site alice', 2) is None and find('Site bob') is not None)
     hits.clear(); tap('Site bob'); time.sleep(3); check('other tab still opens', find('Login: bob') is not None)
-    tap('ট্যাবের তালিকা'); tap('＋ Muse'); shot('10_new_muse')
+    tap('ট্যাবের তালিকা'); tap('＋ Muse'); shot('10_new_muse'); tap('বাতিল')
+    adb('root'); time.sleep(4); adb('wait-for-device')
+    sh('settings put global auto_time 0'); sh(f'date @{int(time.time()) + 1500}')
+    for _ in range(20):
+        time.sleep(4); fired = PKG in sh('dumpsys notification --noredact | grep NotificationRecord')
+        if fired: break
+    check('reminder notification arrives', fired); sh('cmd statusbar expand-notifications'); shot('11_reminder')
 except Exception as e:
     check('script finished', False, repr(e)); shot('error')
 crash = adb('logcat', '-b', 'crash', '-d').decode(errors='replace')
