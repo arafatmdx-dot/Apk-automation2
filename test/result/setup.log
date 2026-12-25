@@ -27,8 +27,8 @@ Loading local repository...                                                     
 + adb shell settings put global transition_animation_scale 0
 + adb shell settings put global animator_duration_scale 0
 + sleep 15
-+ tee out/test.log
 + timeout 1000 python3 test/phone_test.py test/old.apk out/MultiMuse.apk out/shots
++ tee out/test.log
 Current WebView Update Service state
   Current WebView package (name, version): (com.google.android.webview, 124.0.6367.219)
 
