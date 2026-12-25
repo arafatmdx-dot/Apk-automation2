@@ -12,7 +12,10 @@ PASS split shows both
 PASS prompt lands in the page ['এই বিষয়ে একটা Facebook caption লেখো: [বিষয়]। প্রথম লাইনে আগ্রহ জাগাও, মোট ৪ লাইনের মধ্যে রাখো, শেষে একটা প্রশ্ন আর ৫টা hashtag দাও।']
 PASS list shows both tabs 
 PASS list keeps tabs running []
-FAIL reminder is set 
-FAIL script finished Exception('not on screen: Site bob')
+PASS reminder is set 
+PASS login survives closing the app [('bob', 'user=bob')]
+PASS delete removes only that tab 
+PASS other tab still opens 
+PASS reminder notification arrives 
 PASS no crash 
-9/11 passed
+14/14 passed

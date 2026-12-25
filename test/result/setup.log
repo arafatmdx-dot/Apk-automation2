@@ -12,8 +12,8 @@ KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"
 + export PATH=/usr/local/lib/android/sdk/cmdline-tools/latest/bin:/usr/local/lib/android/sdk/platform-tools:/usr/local/lib/android/sdk/emulator:/home/runner/work/_temp/.gradle-actions/gradle-installations/installs/gradle-8.9/bin:/opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64/bin:/snap/bin:/home/runner/.local/bin:/opt/pipx_bin:/home/runner/.cargo/bin:/home/runner/.config/composer/vendor/bin:/usr/local/.ghcup/bin:/home/runner/.dotnet/tools:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin
 + PATH=/usr/local/lib/android/sdk/cmdline-tools/latest/bin:/usr/local/lib/android/sdk/platform-tools:/usr/local/lib/android/sdk/emulator:/home/runner/work/_temp/.gradle-actions/gradle-installations/installs/gradle-8.9/bin:/opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-2/x64/bin:/snap/bin:/home/runner/.local/bin:/opt/pipx_bin:/home/runner/.cargo/bin:/home/runner/.config/composer/vendor/bin:/usr/local/.ghcup/bin:/home/runner/.dotnet/tools:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin
 + IMG='system-images;android-35;google_apis;x86_64'
-+ yes
 + sdkmanager --install emulator platform-tools 'system-images;android-35;google_apis;x86_64'
++ yes
 yes: standard output: Broken pipe
 + true
 + echo no
@@ -43,7 +43,10 @@ PASS split shows both
 PASS prompt lands in the page ['এই বিষয়ে একটা Facebook caption লেখো: [বিষয়]। প্রথম লাইনে আগ্রহ জাগাও, মোট ৪ লাইনের মধ্যে রাখো, শেষে একটা প্রশ্ন আর ৫টা hashtag দাও।']
 PASS list shows both tabs 
 PASS list keeps tabs running []
-FAIL reminder is set 
-FAIL script finished Exception('not on screen: Site bob')
+PASS reminder is set 
+PASS login survives closing the app [('bob', 'user=bob')]
+PASS delete removes only that tab 
+PASS other tab still opens 
+PASS reminder notification arrives 
 PASS no crash 
-9/11 passed
+14/14 passed
