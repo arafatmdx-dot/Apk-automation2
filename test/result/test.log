@@ -1,0 +1,6 @@
+Current WebView Update Service state
+  Current WebView package (name, version): (com.google.android.webview, 124.0.6367.219)
+
+FAIL script finished Exception('not on screen: নতুন ট্যাব')
+PASS no crash 
+1/2 passed
