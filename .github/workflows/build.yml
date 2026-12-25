@@ -27,6 +27,8 @@ jobs:
       - name: Try it on a virtual phone
         continue-on-error: true
         run: |
+          exec > >(tee out/setup.log) 2>&1; set -x
+          export ANDROID_AVD_HOME="$HOME/avd"; mkdir -p "$ANDROID_AVD_HOME"; ls "$ANDROID_HOME/cmdline-tools"
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           T="$ANDROID_HOME/cmdline-tools/latest/bin"; export PATH="$T:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
@@ -34,7 +36,7 @@ jobs:
           (yes || true) | sdkmanager --install emulator platform-tools "$IMG" > /dev/null
           echo no | avdmanager create avd -n t -k "$IMG" -d pixel_6
           (emulator -avd t -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 > out/emulator.log 2>&1 &)
-          timeout 400 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+          timeout 300 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
           adb shell settings put global window_animation_scale 0; adb shell settings put global transition_animation_scale 0; adb shell settings put global animator_duration_scale 0
           sleep 15
           timeout 1000 python3 test/phone_test.py release/MultiMuse.apk out/MultiMuse.apk out/shots 2>&1 | tee out/test.log
@@ -56,7 +58,7 @@ jobs:
           mkdir -p release test/result && rm -rf test/result/*
           cp /tmp/out/MultiMuse.apk release/ || true
           cp /tmp/out/build.log release/ || true
-          cp -r /tmp/out/test.log /tmp/out/shots test/result/ || true
+          cp -r /tmp/out/*.log /tmp/out/shots test/result/ || true
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
           git add -A release test/result
