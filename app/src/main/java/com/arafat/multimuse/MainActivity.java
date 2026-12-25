@@ -84,6 +84,7 @@ public class MainActivity extends BaseActivity {
         root.addView(bar);
 
         LinearLayout actions = new LinearLayout(this);
+        actions.setBaselineAligned(false);
         actions.setPadding(dp(8), dp(10), dp(8), 0);
         action(actions, "＋ Muse", true, v -> addMuse());
         action(actions, "＋ ট্যাব", true, v -> openId(store.newTab()));
@@ -111,6 +112,10 @@ public class MainActivity extends BaseActivity {
         list.setOnItemClickListener((p, v, pos, id) -> openId(shown.get(pos).id));
         list.setOnItemLongClickListener((p, v, pos, id) -> { menu(shown.get(pos)); return true; });
         root.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
+        TextView empty = label("এখানে কোনো account নেই।\nউপরে ＋ Muse চাপুন।", 16, sub);
+        empty.setGravity(Gravity.CENTER);
+        root.addView(empty, new LinearLayout.LayoutParams(-1, 0, 1));
+        list.setEmptyView(empty);
         // Keeps the keyboard closed until the person taps the search box.
         root.setFocusableInTouchMode(true);
         setContentView(root);

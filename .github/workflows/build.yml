@@ -39,7 +39,7 @@ jobs:
           timeout 300 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
           adb shell settings put global window_animation_scale 0; adb shell settings put global transition_animation_scale 0; adb shell settings put global animator_duration_scale 0
           sleep 15
-          timeout 1000 python3 test/phone_test.py release/MultiMuse.apk out/MultiMuse.apk out/shots 2>&1 | tee out/test.log
+          timeout 1000 python3 test/phone_test.py test/old.apk out/MultiMuse.apk out/shots 2>&1 | tee out/test.log
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: out, path: out }
