@@ -1,6 +1,18 @@
 Current WebView Update Service state
   Current WebView package (name, version): (com.google.android.webview, 124.0.6367.219)
 
-FAIL script finished Exception('not on screen: নতুন ট্যাব')
+PASS old version opened the site [('alice', '')]
+Performing Streamed Install
+Success
+
+PASS login survives the update [('alice', 'user=alice')]
+PASS second tab does not see the first login [('bob', '')]
+PASS switching back is instant, no reload []
+PASS split shows both 
+PASS prompt lands in the page ['এই বিষয়ে একটা Facebook caption লেখো: [বিষয়]। প্রথম লাইনে আগ্রহ জাগাও, মোট ৪ লাইনের মধ্যে রাখো, শেষে একটা প্রশ্ন আর ৫টা hashtag দাও।']
+PASS list shows both tabs 
+PASS list keeps tabs running []
+FAIL reminder is set 
+FAIL script finished Exception('not on screen: Site bob')
 PASS no crash 
-1/2 passed
+9/11 passed
