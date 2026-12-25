@@ -5,4 +5,10 @@
         <item name="android:statusBarColor">#1F4E5F</item>
         <item name="android:windowBackground">@android:color/white</item>
     </style>
+    <style name="AppThemeDark" parent="android:Theme.Material.NoActionBar">
+        <item name="android:colorPrimary">#1F4E5F</item>
+        <item name="android:colorAccent">#8CCBD6</item>
+        <item name="android:statusBarColor">#1F4E5F</item>
+        <item name="android:windowBackground">@android:color/black</item>
+    </style>
 </resources>

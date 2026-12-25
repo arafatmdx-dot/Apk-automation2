@@ -1,40 +1,56 @@
 package com.arafat.multimuse;
 
+import android.Manifest;
 import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
 import android.content.Intent;
-import android.graphics.Color;
-import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.text.Editable;
+import android.text.TextUtils;
 import android.text.TextWatcher;
+import android.text.format.DateUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.ArrayAdapter;
 import android.widget.BaseAdapter;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ListView;
+import android.widget.PopupMenu;
+import android.widget.Spinner;
 import android.widget.TextView;
 import androidx.webkit.Profile;
 import androidx.webkit.ProfileStore;
 import androidx.webkit.WebViewFeature;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import org.json.JSONException;
 
-/** The saved tabs: tap to open, hold to rename or delete. */
+/** The saved tabs: tap to open, ⋮ or a long press for the rest. */
 public class MainActivity extends BaseActivity {
-    private static final int[] COLORS = {
-        0xFF1F4E5F, 0xFFB5523B, 0xFF4F6D3A, 0xFF6B4E8E, 0xFFA8751A, 0xFF2F6DA8, 0xFF9C3D6B, 0xFF4A4A4A };
+    private static final int REQ_EXPORT = 1, REQ_IMPORT = 2;
 
     private Store store;
     private Vault vault;
     private List<Account> all;
     private final List<Account> shown = new ArrayList<>();
     private String query = "";
-    private TextView title;
+    /** The chosen group, or empty for all. */
+    private String group = "";
+    private String lastId;
+    private TextView stats;
+    private LinearLayout chips;
     private final RowAdapter adapter = new RowAdapter();
 
     @Override protected void onCreate(Bundle b) {
@@ -46,54 +62,69 @@ public class MainActivity extends BaseActivity {
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(bg);
 
         LinearLayout bar = new LinearLayout(this);
         bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setBackgroundColor(COLORS[0]);
-        bar.setPadding(dp(16), dp(8), dp(8), dp(8));
-        title = new TextView(this);
-        title.setTextColor(Color.WHITE);
-        title.setTextSize(20);
-        bar.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        Button add = new Button(this);
-        add.setText("+ নতুন ট্যাব");
-        add.setOnClickListener(v -> openId(store.newTab()));
-        bar.addView(add);
+        bar.setBackgroundColor(ACCENT);
+        bar.setPadding(dp(16), dp(10), dp(4), dp(10));
+        LinearLayout names = new LinearLayout(this);
+        names.setOrientation(LinearLayout.VERTICAL);
+        names.addView(label("Multi Muse", 21, 0xFFFFFFFF));
+        stats = label("", 13, 0xFFCFE3E8);
+        names.addView(stats);
+        bar.addView(names, new LinearLayout.LayoutParams(0, -2, 1));
+        Button more = new Button(this, null, android.R.attr.borderlessButtonStyle);
+        more.setText("⋮");
+        more.setTextSize(22);
+        more.setTextColor(0xFFFFFFFF);
+        more.setContentDescription("সেটিংস");
+        more.setOnClickListener(this::settingsMenu);
+        bar.addView(more, new LinearLayout.LayoutParams(dp(52), dp(48)));
         root.addView(bar);
 
+        LinearLayout actions = new LinearLayout(this);
+        actions.setPadding(dp(8), dp(10), dp(8), 0);
+        action(actions, "＋ Muse", true, v -> addMuse());
+        action(actions, "＋ ট্যাব", true, v -> openId(store.newTab()));
+        action(actions, "Prompts", false, v -> startActivity(new Intent(this, PromptsActivity.class)));
+        root.addView(actions);
+
         EditText search = new EditText(this);
-        search.setHint("নাম দিয়ে খুঁজুন");
+        search.setHint("Account খুঁজুন");
         search.setSingleLine(true);
         search.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int a, int c, int d) {}
             @Override public void onTextChanged(CharSequence s, int a, int c, int d) {}
             @Override public void afterTextChanged(Editable s) { query = s.toString(); refresh(); }
         });
-        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        sp.setMargins(dp(12), dp(8), dp(12), dp(4));
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, -2);
+        sp.setMargins(dp(12), dp(4), dp(12), 0);
         root.addView(search, sp);
+        chips = new LinearLayout(this);
+        chips.setPadding(dp(8), dp(4), dp(8), dp(4));
+        root.addView(chips);
 
         ListView list = new ListView(this);
+        list.setDivider(null);
         list.setAdapter(adapter);
         list.setOnItemClickListener((p, v, pos, id) -> openId(shown.get(pos).id));
         list.setOnItemLongClickListener((p, v, pos, id) -> { menu(shown.get(pos)); return true; });
-        root.addView(list, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
-
+        root.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
+        // Keeps the keyboard closed until the person taps the search box.
+        root.setFocusableInTouchMode(true);
         setContentView(root);
         refresh();
     }
 
-    private void refresh() {
-        shown.clear();
-        String q = query.trim().toLowerCase(Locale.ROOT);
-        for (Account a : all) if (a.name.toLowerCase(Locale.ROOT).contains(q)) shown.add(a);
-        title.setText("Multi Muse (" + all.size() + ")");
-        adapter.notifyDataSetChanged();
-    }
-
-    private void openId(String id) {
-        startActivity(new Intent(this, BrowserActivity.class).putExtra("id", id));
+    private void action(LinearLayout parent, String s, boolean filled, View.OnClickListener l) {
+        TextView t = label(s, 15, filled ? 0xFFFFFFFF : strong);
+        t.setGravity(Gravity.CENTER);
+        t.setBackground(box(filled ? ACCENT : card, filled ? 0 : line, 12));
+        t.setOnClickListener(l);
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, dp(46), 1);
+        p.setMargins(dp(4), 0, dp(4), 0);
+        parent.addView(t, p);
     }
 
     /** The browser window changes names and pages, so read the list again on every return. */
@@ -103,27 +134,117 @@ public class MainActivity extends BaseActivity {
         refresh();
     }
 
-    private void menu(Account a) {
-        new AlertDialog.Builder(this).setTitle(a.name)
-            .setItems(new String[] {"নাম বদলান", "মুছে ফেলুন"}, (d, which) -> {
-                if (which == 0) rename(a); else confirmDelete(a);
+    private void refresh() {
+        shown.clear();
+        String q = query.trim().toLowerCase(Locale.ROOT);
+        long newest = 0, today = System.currentTimeMillis() - DateUtils.DAY_IN_MILLIS;
+        int recent = 0;
+        lastId = null;
+        for (Account a : all) {
+            if (a.lastOpened > newest) { newest = a.lastOpened; lastId = a.id; }
+            if (a.lastOpened > today) recent++;
+            if ((group.isEmpty() || a.group.equals(group)) && a.name.toLowerCase(Locale.ROOT).contains(q)) shown.add(a);
+        }
+        stats.setText("মোট " + all.size() + "টা · ২৪ ঘণ্টায় খোলা " + recent + "টা");
+        chips.removeAllViews();
+        chip("সব", "");
+        for (String g : Store.GROUPS) chip(g, g);
+        adapter.notifyDataSetChanged();
+    }
+
+    private void chip(String s, String g) {
+        boolean on = g.equals(group);
+        TextView t = label(s, 14, on ? 0xFFFFFFFF : sub);
+        t.setGravity(Gravity.CENTER);
+        t.setBackground(box(on ? ACCENT : card, on ? 0 : line, 18));
+        t.setOnClickListener(v -> { group = g; refresh(); });
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, dp(38), 1);
+        p.setMargins(dp(3), 0, dp(3), 0);
+        chips.addView(t, p);
+    }
+
+    /** Brings the browser window forward, with the tabs it already has running. */
+    private void openId(String id) {
+        startActivity(new Intent(this, BrowserActivity.class).putExtra("id", id)
+            .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
+    }
+
+    @Override public void onBackPressed() { moveTaskToBack(true); }
+
+    // ---- one tab
+
+    private void addMuse() {
+        int n = 1;
+        while (hasName(String.format(Locale.ROOT, "Muse %02d", n))) n++;
+        form("নতুন Muse account", String.format(Locale.ROOT, "Muse %02d", n), group,
+            (name, g) -> openId(store.add(name, Store.MUSE, true, g).id));
+    }
+
+    private boolean hasName(String s) {
+        for (Account a : all) if (a.name.equals(s)) return true;
+        return false;
+    }
+
+    private interface Saved { void run(String name, String group); }
+
+    private void form(String title, String name, String g, Saved done) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(20), dp(8), dp(20), 0);
+        EditText n = new EditText(this);
+        n.setHint("নাম");
+        n.setSingleLine(true);
+        n.setText(name);
+        String[] options = new String[Store.GROUPS.length + 1];
+        options[0] = "Group ছাড়া";
+        System.arraycopy(Store.GROUPS, 0, options, 1, Store.GROUPS.length);
+        Spinner s = new Spinner(this);
+        s.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, options));
+        for (int i = 1; i < options.length; i++) if (options[i].equals(g)) s.setSelection(i);
+        box.addView(n);
+        box.addView(s, new LinearLayout.LayoutParams(-1, dp(52)));
+        new AlertDialog.Builder(this).setTitle(title).setView(box).setNegativeButton("বাতিল", null)
+            .setPositiveButton("সেভ", (d, w) -> {
+                String v = n.getText().toString().trim();
+                if (v.isEmpty()) { toast("নাম দিন"); return; }
+                done.run(v, s.getSelectedItemPosition() == 0 ? "" : options[s.getSelectedItemPosition()]);
             }).show();
     }
 
-    private void rename(Account a) {
-        EditText name = new EditText(this);
-        name.setSingleLine(true);
-        name.setText(a.name);
-        new AlertDialog.Builder(this).setTitle("ট্যাবের নাম").setView(name)
-            .setNegativeButton("বাতিল", null)
-            .setPositiveButton("সেভ", (d, w) -> {
-                String n = name.getText().toString().trim();
-                if (n.isEmpty()) return;
-                a.name = n;
-                a.named = true;
-                store.save(all);
-                refresh();
+    private void menu(Account a) {
+        new AlertDialog.Builder(this).setTitle(a.name)
+            .setItems(new String[] {"নাম ও group বদলান", a.remindAt == 0 ? "Reminder দিন" : "Reminder বাতিল করুন",
+                "মুছে ফেলুন"}, (d, which) -> {
+                if (which == 0) form("বদলান", a.name, a.group, (name, g) -> {
+                    if (!name.equals(a.name)) a.named = true;
+                    a.name = name;
+                    a.group = g;
+                    store.save(all);
+                    refresh();
+                });
+                else if (which == 2) confirmDelete(a);
+                else if (a.remindAt == 0) askReminder(a);
+                else setReminder(a, 0);
             }).show();
+    }
+
+    private void askReminder(Account a) {
+        int[] minutes = {10, 30, 60, 180, 1440};
+        new AlertDialog.Builder(this).setTitle("কখন মনে করাব?")
+            .setItems(new String[] {"১০ মিনিট পরে", "৩০ মিনিট পরে", "১ ঘণ্টা পরে", "৩ ঘণ্টা পরে", "কাল এই সময়ে"},
+                (d, w) -> {
+                    if (Build.VERSION.SDK_INT >= 33) {
+                        requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, 0);
+                    }
+                    setReminder(a, System.currentTimeMillis() + minutes[w] * DateUtils.MINUTE_IN_MILLIS);
+                }).show();
+    }
+
+    private void setReminder(Account a, long at) {
+        a.remindAt = at;
+        store.save(all);
+        Reminders.schedule(this, a);
+        refresh();
     }
 
     private void confirmDelete(Account a) {
@@ -132,9 +253,12 @@ public class MainActivity extends BaseActivity {
             .setMessage("এই ফোন থেকে এর login ও সেভ করা password মুছে যাবে। আসল account মুছবে না।")
             .setNegativeButton("না", null)
             .setPositiveButton("মুছুন", (d, w) -> {
+                a.remindAt = 0;
+                Reminders.schedule(this, a);
                 all.remove(a);
-                vault.removeTab(a.id);
                 store.save(all);
+                BrowserActivity.closeTab(a.id);
+                vault.removeTab(a.id);
                 Set<String> pending = store.pendingDeletes();
                 pending.add(a.profile());
                 store.setPendingDeletes(pending);
@@ -167,37 +291,112 @@ public class MainActivity extends BaseActivity {
         store.setPendingDeletes(pending);
     }
 
+    // ---- settings
+
+    private void settingsMenu(View anchor) {
+        PopupMenu m = new PopupMenu(this, anchor);
+        String[] themes = {"ফোনের মতো", "Light", "Dark"};
+        m.getMenu().add(0, 0, 0, "Theme: " + themes[settings().getInt("theme", 0)]);
+        m.getMenu().add(0, 1, 1, "Backup file বানান");
+        m.getMenu().add(0, 2, 2, "Backup থেকে ফেরান");
+        m.setOnMenuItemClickListener(i -> {
+            if (i.getItemId() == 0) {
+                new AlertDialog.Builder(this).setTitle("Theme").setItems(themes, (d, w) -> {
+                    settings().edit().putInt("theme", w).apply();
+                    recreate();
+                }).show();
+            } else if (i.getItemId() == 1) {
+                new AlertDialog.Builder(this).setTitle("Backup")
+                    .setMessage("ট্যাবের নাম, site, group আর আপনার prompt file-এ থাকবে। Login আর password থাকবে না।")
+                    .setNegativeButton("বাতিল", null)
+                    .setPositiveButton("বানান", (d, w) -> pickFile(new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                        .addCategory(Intent.CATEGORY_OPENABLE).setType("application/json")
+                        .putExtra(Intent.EXTRA_TITLE, "multimuse-backup.json"), REQ_EXPORT)).show();
+            } else pickFile(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), REQ_IMPORT);
+            return true;
+        });
+        m.show();
+    }
+
+    private void pickFile(Intent i, int req) {
+        try { startActivityForResult(i, req); }
+        catch (ActivityNotFoundException e) { toast("ফাইল বাছার app পাওয়া যায়নি"); }
+    }
+
+    @Override protected void onActivityResult(int req, int result, Intent data) {
+        super.onActivityResult(req, result, data);
+        if (result != RESULT_OK || data == null || data.getData() == null) return;
+        Uri file = data.getData();
+        try {
+            if (req == REQ_EXPORT) {
+                try (OutputStream out = getContentResolver().openOutputStream(file, "wt")) {
+                    out.write(store.exportJson().getBytes(StandardCharsets.UTF_8));
+                }
+                toast("Backup হয়েছে");
+            } else {
+                ByteArrayOutputStream buf = new ByteArrayOutputStream();
+                try (InputStream in = getContentResolver().openInputStream(file)) {
+                    byte[] b = new byte[8192];
+                    for (int n; (n = in.read(b)) > 0; ) {
+                        buf.write(b, 0, n);
+                        if (buf.size() > 5_000_000) throw new IOException("Too large");
+                    }
+                }
+                int[] added = store.importJson(new String(buf.toByteArray(), StandardCharsets.UTF_8));
+                all = store.load();
+                refresh();
+                toast(added[0] + "টা ট্যাব, " + added[1] + "টা prompt যোগ হয়েছে। Login আবার করতে হবে।");
+            }
+        } catch (IOException | JSONException e) {
+            toast(req == REQ_EXPORT ? "Backup হয়নি" : "এটা এই app-এর backup file নয়");
+        }
+    }
+
+    // ---- the list
+
     private class RowAdapter extends BaseAdapter {
         @Override public int getCount() { return shown.size(); }
         @Override public Object getItem(int i) { return shown.get(i); }
         @Override public long getItemId(int i) { return i; }
         @Override public View getView(int i, View old, ViewGroup parent) {
-            LinearLayout row = (LinearLayout) old;
-            if (row == null) {
-                row = new LinearLayout(MainActivity.this);
-                row.setGravity(Gravity.CENTER_VERTICAL);
-                row.setPadding(dp(16), dp(10), dp(16), dp(10));
-                TextView badge = new TextView(MainActivity.this);
-                badge.setGravity(Gravity.CENTER);
-                badge.setTextColor(Color.WHITE);
-                badge.setTextSize(18);
-                row.addView(badge, new LinearLayout.LayoutParams(dp(44), dp(44)));
-                TextView name = new TextView(MainActivity.this);
-                name.setTextColor(0xFF222222);
-                name.setTextSize(17);
-                name.setPadding(dp(14), 0, 0, 0);
-                row.addView(name);
-            }
             Account a = shown.get(i);
-            String host = android.net.Uri.parse(a.url).getHost();
-            TextView badge = (TextView) row.getChildAt(0);
-            GradientDrawable circle = new GradientDrawable();
-            circle.setShape(GradientDrawable.OVAL);
-            circle.setColor(COLORS[Math.floorMod(a.id.hashCode(), COLORS.length)]);
-            badge.setBackground(circle);
-            badge.setText(a.name.substring(0, a.name.offsetByCodePoints(0, 1)).toUpperCase(Locale.ROOT));
-            ((TextView) row.getChildAt(1)).setText(host == null ? a.name : a.name + "\n" + host);
-            return row;
+            boolean last = a.id.equals(lastId);
+            LinearLayout outer = new LinearLayout(MainActivity.this);
+            outer.setPadding(dp(12), dp(4), dp(12), dp(4));
+            LinearLayout row = new LinearLayout(MainActivity.this);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(12), dp(10), 0, dp(10));
+            row.setBackground(box(card, last ? strong : line, 14));
+            TextView badge = label("", 17, 0xFFFFFFFF);
+            paintBadge(badge, a);
+            row.addView(badge, new LinearLayout.LayoutParams(dp(46), dp(46)));
+
+            LinearLayout words = new LinearLayout(MainActivity.this);
+            words.setOrientation(LinearLayout.VERTICAL);
+            words.setPadding(dp(12), 0, 0, 0);
+            TextView name = label(a.name, 17, text);
+            name.setSingleLine(true);
+            name.setEllipsize(TextUtils.TruncateAt.END);
+            words.addView(name);
+            String host = Uri.parse(a.url).getHost();
+            words.addView(label((host == null ? "" : host) + (a.group.isEmpty() ? "" : " · " + a.group)
+                + (a.pc ? " · PC" : " · Mobile"), 13, sub));
+            String when = a.lastOpened == 0 ? "এই version-এ এখনো খোলেননি"
+                : (last ? "শেষ খোলা: " : "") + DateUtils.getRelativeTimeSpanString(a.lastOpened,
+                    System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS) + " · " + a.opens + " বার";
+            words.addView(label(when, 13, last ? strong : sub));
+            if (a.remindAt != 0) words.addView(label("⏰ " + DateUtils.formatDateTime(MainActivity.this, a.remindAt,
+                DateUtils.FORMAT_SHOW_TIME | DateUtils.FORMAT_SHOW_DATE | DateUtils.FORMAT_ABBREV_ALL), 13, strong));
+            row.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
+
+            TextView more = label("⋮", 24, sub);
+            more.setGravity(Gravity.CENTER);
+            more.setContentDescription(a.name + " মেনু");
+            more.setOnClickListener(v -> menu(a));
+            row.addView(more, new LinearLayout.LayoutParams(dp(48), dp(48)));
+            outer.addView(row, new LinearLayout.LayoutParams(-1, -2));
+            return outer;
         }
     }
 }

@@ -3,12 +3,14 @@ on:
   push:
     branches: [ multimuse ]
 permissions:
-  contents: write
+  contents: read
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with: { persist-credentials: false }
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -18,15 +20,45 @@ jobs:
           gradle-version: '8.9'
       - name: Build APK
         run: |
-          mkdir -p release
+          mkdir -p out
           set -o pipefail
-          gradle assembleDebug --no-daemon 2>&1 | tee release/build.log
-          cp app/build/outputs/apk/debug/app-debug.apk release/MultiMuse.apk
-      - name: Save result in this branch
-        if: always()
+          gradle assembleDebug --no-daemon 2>&1 | tee out/build.log
+          cp app/build/outputs/apk/debug/app-debug.apk out/MultiMuse.apk
+      - name: Try it on a virtual phone
+        continue-on-error: true
         run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          T="$ANDROID_HOME/cmdline-tools/latest/bin"; export PATH="$T:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          IMG='system-images;android-35;google_apis;x86_64'
+          (yes || true) | sdkmanager --install emulator platform-tools "$IMG" > /dev/null
+          echo no | avdmanager create avd -n t -k "$IMG" -d pixel_6
+          (emulator -avd t -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 > out/emulator.log 2>&1 &)
+          timeout 400 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+          adb shell settings put global window_animation_scale 0; adb shell settings put global transition_animation_scale 0; adb shell settings put global animator_duration_scale 0
+          sleep 15
+          timeout 1000 python3 test/phone_test.py release/MultiMuse.apk out/MultiMuse.apk out/shots 2>&1 | tee out/test.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: out, path: out }
+  save:
+    needs: build
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: out, path: /tmp/out }
+      - name: Save result in this branch
+        run: |
+          mkdir -p release test/result && rm -rf test/result/*
+          cp /tmp/out/MultiMuse.apk release/ || true
+          cp /tmp/out/build.log release/ || true
+          cp -r /tmp/out/test.log /tmp/out/shots test/result/ || true
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
-          git add -f release
+          git add -A release test/result
           git commit -m "Build result [skip ci]"
           git push

@@ -6,13 +6,16 @@ class Account {
     String name;
     String url;
     /** True once the person has named the tab; until then it follows the page title. */
-    boolean named;
+    boolean named = true;
     /** True when sites are asked for their computer version in this tab. */
-    boolean pc;
+    boolean pc = false;
+    String group = "";
+    long lastOpened = 0;
+    int opens = 0;
+    /** When to remind the person about this tab, or 0. */
+    long remindAt = 0;
 
-    Account(String id, String name, String url, boolean named, boolean pc) {
-        this.id = id; this.name = name; this.url = url; this.named = named; this.pc = pc;
-    }
+    Account(String id, String name, String url) { this.id = id; this.name = name; this.url = url; }
 
     String profile() { return "acc_" + id; }
 }
