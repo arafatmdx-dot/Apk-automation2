@@ -30,30 +30,30 @@ Daemon will be stopped at the end of the build
 > Task :app:stripDebugDebugSymbols NO-SOURCE
 > Task :app:extractDebugNativeSymbolTables NO-SOURCE
 > Task :app:mergeDebugNativeDebugMetadata NO-SOURCE
-> Task :app:processDebugManifestForPackage
 > Task :app:mergeDebugArtProfile
 > Task :app:desugarDebugFileDependencies
 > Task :app:mergeDebugStartupProfile
-> Task :app:mergeDebugShaders
+> Task :app:processDebugManifestForPackage
 > Task :app:checkDebugDuplicateClasses
-> Task :app:compileDebugShaders NO-SOURCE
 > Task :app:processDebugResources
 > Task :app:mergeExtDexDebug
 
 > Task :app:compileDebugJavaWithJavac
-Note: /home/runner/work/Apk-automation2/Apk-automation2/app/src/main/java/com/arafat/multimuse/BrowserActivity.java uses or overrides a deprecated API.
+Note: Some input files use or override a deprecated API.
 Note: Recompile with -Xlint:deprecation for details.
 
 > Task :app:generateDebugLintVitalReportModel
 > Task :app:dexBuilderDebug
-> Task :app:generateDebugAssets UP-TO-DATE
 > Task :app:mergeDebugGlobalSynthetics
+> Task :app:mergeDebugShaders
+> Task :app:compileDebugShaders NO-SOURCE
+> Task :app:generateDebugAssets UP-TO-DATE
 > Task :app:mergeDebugAssets
 > Task :app:compressDebugAssets
 > Task :app:extractDebugVersionControlInfo
 > Task :app:processDebugJavaRes NO-SOURCE
-> Task :app:optimizeDebugResources
 > Task :app:mergeDebugJavaResource
+> Task :app:optimizeDebugResources
 > Task :app:collectDebugDependencies
 > Task :app:sdkDebugDependencyData
 > Task :app:validateSigningDebug
@@ -67,7 +67,7 @@ Note: Recompile with -Xlint:deprecation for details.
 > Task :app:lintVitalReportDebug
 > Task :app:lintVitalDebug
 > Task :app:assembleDebug
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run-1798137477351.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run-1798169078049.json
 
-BUILD SUCCESSFUL in 47s
+BUILD SUCCESSFUL in 45s
 43 actionable tasks: 43 executed
