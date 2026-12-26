@@ -4,6 +4,7 @@ import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
+import android.graphics.Typeface;
 import android.os.Bundle;
 import android.text.Editable;
 import android.text.InputType;
@@ -52,27 +53,34 @@ public class PromptsActivity extends BaseActivity {
         root.setBackgroundColor(bg);
         LinearLayout bar = new LinearLayout(this);
         bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setBackgroundColor(ACCENT);
-        bar.setPadding(dp(16), dp(8), dp(8), dp(8));
-        bar.addView(label("Prompt library", 20, 0xFFFFFFFF),
+        bar.setPadding(dp(20), dp(12), dp(16), dp(8));
+        TextView big = label("Prompts", 26, text);
+        big.setTypeface(Typeface.DEFAULT_BOLD);
+        bar.addView(big,
             new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        Button add = new Button(this);
-        add.setAllCaps(false);
-        add.setText("+ নতুন prompt");
+        TextView add = label("＋ নতুন", 15, 0xFFFFFFFF);
+        add.setGravity(Gravity.CENTER);
+        add.setPadding(dp(16), 0, dp(16), 0);
+        add.setBackground(box(ACCENT, 0, 20));
         add.setOnClickListener(v -> edit(null));
-        bar.addView(add);
+        bar.addView(add, new LinearLayout.LayoutParams(-2, dp(40)));
         root.addView(bar);
 
         EditText search = new EditText(this);
         search.setHint("Prompt খুঁজুন");
         search.setSingleLine(true);
+        search.setTextSize(16);
+        search.setTextColor(text);
+        search.setHintTextColor(sub);
+        search.setBackground(box(card, line, 24));
+        search.setPadding(dp(18), 0, dp(18), 0);
         search.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int a, int c, int d) {}
             @Override public void onTextChanged(CharSequence s, int a, int c, int d) {}
             @Override public void afterTextChanged(Editable s) { query = s.toString(); refresh(); }
         });
-        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, -2);
-        sp.setMargins(dp(12), dp(8), dp(12), 0);
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, dp(48));
+        sp.setMargins(dp(16), dp(4), dp(16), dp(6));
         root.addView(search, sp);
         TextView hint = label(pick ? "ট্যাপ করলে লেখার ঘরে বসবে" : "ট্যাপ করলে copy হবে", 13, sub);
         hint.setPadding(dp(16), dp(2), dp(16), dp(6));

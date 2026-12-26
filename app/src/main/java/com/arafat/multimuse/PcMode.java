@@ -18,7 +18,11 @@ final class PcMode {
     private static final String PLATFORM = "try{Object.defineProperty(Navigator.prototype,'platform',"
         + "{get:function(){return 'Win32';},configurable:true,enumerable:true});}catch(e){}";
     /** A page that names no width of its own is fitted to the phone, like the rest. */
-    private static final String FIT = "document.addEventListener('DOMContentLoaded',function(){"
+    private static final String FIT =
+        // A computer's scroll bars take up room and look out of place on a phone.
+        "try{var s=new CSSStyleSheet();s.replaceSync('::-webkit-scrollbar{width:0!important;height:0!important}');"
+        + "document.adoptedStyleSheets=[s].concat(Array.from(document.adoptedStyleSheets));}catch(e){}"
+        + "document.addEventListener('DOMContentLoaded',function(){"
         + "if(window!==window.top||!document.head||document.querySelector('meta[name=\"viewport\" i]'))return;"
         + "var t=document.createElement('meta');t.name='viewport';t.content='width=device-width,initial-scale=1';"
         + "document.head.appendChild(t);});";

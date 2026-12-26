@@ -124,6 +124,7 @@ public class MainActivity extends BaseActivity {
         list.setEmptyView(empty);
         // Keeps the keyboard closed until the person taps the search box.
         root.setFocusableInTouchMode(true);
+        root.setDefaultFocusHighlightEnabled(false); // it would grey out the whole screen
         FrameLayout screen = new FrameLayout(this);
         screen.addView(root);
         TextView add = label("＋", 28, 0xFFFFFFFF);

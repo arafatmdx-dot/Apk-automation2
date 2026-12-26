@@ -99,11 +99,12 @@ public class BrowserActivity extends BaseActivity {
 
     /** The colour at the top of the page as "r,g,b". A canvas turns any CSS colour into numbers. */
     private static final String PAGE_COLOR =
-        "(function(){var e=document.elementFromPoint(innerWidth/2,3)||document.body,c;"
-        + "var x=document.createElement('canvas');x.width=x.height=1;x=x.getContext('2d');"
-        + "for(;e;e=e.parentElement){x.clearRect(0,0,1,1);x.fillStyle=getComputedStyle(e).backgroundColor;"
-        + "x.fillRect(0,0,1,1);c=x.getImageData(0,0,1,1).data;if(c[3]>250)return c[0]+','+c[1]+','+c[2];}"
-        + "return '255,255,255';})()";
+        "(function(){var x=document.createElement('canvas');x.width=x.height=1;x=x.getContext('2d');"
+        + "function solid(e){x.clearRect(0,0,1,1);x.fillStyle=getComputedStyle(e).backgroundColor;"
+        + "x.fillRect(0,0,1,1);var c=x.getImageData(0,0,1,1).data;return c[3]>250?c[0]+','+c[1]+','+c[2]:'';}"
+        + "var e=document.elementFromPoint(innerWidth/2,3),r='';for(;e&&!r;e=e.parentElement)r=solid(e);"
+        // The body's colour fills the whole window, even where the body itself does not reach.
+        + "return r||(document.body?solid(document.body):'')||'255,255,255';})()";
 
     private Store store;
     private Vault vault;
@@ -371,12 +372,9 @@ public class BrowserActivity extends BaseActivity {
         site.setEllipsize(TextUtils.TruncateAt.START); // the end of a site's name is the part to trust
         words.addView(title);
         words.addView(site);
-        who.addView(words, new LinearLayout.LayoutParams(-2, -2));
-        TextView arrow = label("▾", 16, text);
-        barTexts.add(arrow);
+        who.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
         barTexts.add(title);
         barTexts.add(site);
-        who.addView(arrow);
         bar.addView(who, new LinearLayout.LayoutParams(0, dp(50), 1));
         bar.addView(barButton("✎", "Prompt বসান", v -> startActivityForResult(
             new Intent(this, PromptsActivity.class).putExtra("pick", true), REQ_PROMPT)));
@@ -405,7 +403,7 @@ public class BrowserActivity extends BaseActivity {
         Account a = store.find(store.load(), id);
         if (a == null) return;
         paintBadge(badge, a);
-        title.setText(a.name);
+        title.setText(a.name + "  ▾");
         drawSite(a);
         paintBar();
     }
@@ -665,7 +663,7 @@ public class BrowserActivity extends BaseActivity {
     /** Saves where this tab is, so that it opens on the same page next time. */
     private void remember(Live l) {
         String url = l.web.getUrl();
-        if (url == null || !(url.startsWith("https://") || url.startsWith("http://"))) return;
+        if (l.failed || url == null || !(url.startsWith("https://") || url.startsWith("http://"))) return;
         List<Account> all = store.load();
         Account tab = store.find(all, l.id);
         if (tab == null) return;
