@@ -27,8 +27,8 @@ Loading local repository...                                                     
 + adb shell settings put global transition_animation_scale 0
 + adb shell settings put global animator_duration_scale 0
 + sleep 15
-+ timeout 1000 python3 test/phone_test.py test/old.apk out/MultiMuse.apk out/shots
 + tee out/test.log
++ timeout 1000 python3 test/phone_test.py test/old.apk out/MultiMuse.apk out/shots
 Current WebView Update Service state
   Current WebView package (name, version): (com.google.android.webview, 124.0.6367.219)
 
@@ -37,6 +37,9 @@ Performing Streamed Install
 Success
 
 PASS login survives the update [('alice', 'user=alice')]
+PASS page fits the phone, still seen as a PC ['412,Win32']
+PASS no web address on screen 
+PASS PC width still available ['1280,Win32']
 PASS second tab does not see the first login [('bob', '')]
 PASS switching back is instant, no reload []
 PASS split shows both 
@@ -47,6 +50,8 @@ PASS reminder is set
 PASS login survives closing the app [('bob', 'user=bob')]
 PASS delete removes only that tab 
 PASS other tab still opens 
+PASS no internet shows our own screen 
+PASS home screen icon is offered 
 PASS reminder notification arrives 
 PASS no crash 
-14/14 passed
+19/19 passed
