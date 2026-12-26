@@ -46,7 +46,7 @@ public class Reminders extends BroadcastReceiver {
             PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         nm.notify(a.id.hashCode(), new Notification.Builder(c, CHANNEL)
             .setSmallIcon(R.drawable.ic_app).setContentTitle(a.name)
-            .setContentText("এই ট্যাবটা দেখার সময় হয়েছে")
+            .setContentText("এই account-টা দেখার সময় হয়েছে")
             .setContentIntent(open).setAutoCancel(true).build());
     }
 }

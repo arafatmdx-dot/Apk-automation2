@@ -12,16 +12,19 @@ import java.util.Collections;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Asks sites for their computer version: browser name, client hints, platform and page width. */
+/** Shows sites a computer: browser name, client hints and platform, and the page width if wanted. */
 final class PcMode {
-    /**
-     * Runs before the page's own code. Phone sites ask for a phone-wide page through the
-     * viewport tag, so that tag is held at a computer's width.
-     */
-    static final String SCRIPT =
+    /** Runs before the page's own code. */
+    private static final String PLATFORM = "try{Object.defineProperty(Navigator.prototype,'platform',"
+        + "{get:function(){return 'Win32';},configurable:true,enumerable:true});}catch(e){}";
+    /** A page that names no width of its own is fitted to the phone, like the rest. */
+    private static final String FIT = "document.addEventListener('DOMContentLoaded',function(){"
+        + "if(window!==window.top||!document.head||document.querySelector('meta[name=\"viewport\" i]'))return;"
+        + "var t=document.createElement('meta');t.name='viewport';t.content='width=device-width,initial-scale=1';"
+        + "document.head.appendChild(t);});";
+    /** Holds the viewport tag at a computer's width. */
+    private static final String WIDE =
         "(function(){"
-        + "try{Object.defineProperty(Navigator.prototype,'platform',"
-        + "{get:function(){return 'Win32';},configurable:true,enumerable:true});}catch(e){}"
         + "if(window!==window.top)return;"
         + "var W='width=1280';"
         + "function fix(){var m=document.querySelectorAll('meta[name=\"viewport\" i]');"
@@ -37,7 +40,7 @@ final class PcMode {
     private PcMode() {}
 
     /** Returns false when this phone's WebView is too old to do all of it. */
-    static boolean apply(Context c, WebView web) {
+    static boolean apply(Context c, WebView web, boolean wide) {
         // Keep the real engine version: a made-up one would break sites that check it.
         Matcher m = Pattern.compile("Chrome/((\\d+)[\\d.]*)").matcher(WebSettings.getDefaultUserAgent(c));
         boolean found = m.find();
@@ -65,7 +68,7 @@ final class PcMode {
                 .build());
         } else complete = false;
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
-            WebViewCompat.addDocumentStartJavaScript(web, SCRIPT, Collections.singleton("*"));
+            WebViewCompat.addDocumentStartJavaScript(web, PLATFORM + (wide ? WIDE : FIT), Collections.singleton("*"));
         } else complete = false;
         return complete;
     }

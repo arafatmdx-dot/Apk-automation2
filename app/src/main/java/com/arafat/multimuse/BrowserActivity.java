@@ -2,6 +2,7 @@ package com.arafat.multimuse;
 
 import android.Manifest;
 import android.app.AlertDialog;
+import android.app.Dialog;
 import android.app.DownloadManager;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
@@ -9,7 +10,7 @@ import android.content.ClipboardManager;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
-import android.graphics.Rect;
+import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -18,23 +19,25 @@ import android.text.InputType;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.MotionEvent;
+import android.view.SubMenu;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.inputmethod.EditorInfo;
-import android.view.inputmethod.InputMethodManager;
+import android.view.Window;
 import android.webkit.PermissionRequest;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.URLUtil;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
+import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.BaseAdapter;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
-import android.widget.HorizontalScrollView;
+import android.widget.ListView;
 import android.widget.LinearLayout;
 import android.widget.PopupMenu;
 import android.widget.ProgressBar;
@@ -52,8 +55,9 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
- * The browser window. Each tab runs in its own isolated profile. A few tabs stay running at
- * once, so switching is instant, and two can be shown together.
+ * One account, shown like an app of its own: no address bar and no tabs, only a slim bar in the
+ * page's own colour. Each account runs in its own isolated profile. A few stay running at once,
+ * so switching is instant, and two can be shown together.
  */
 public class BrowserActivity extends BaseActivity {
     private static final int REQ_FILE = 1, REQ_PROMPT = 2, REQ_ACCESS = 3;
@@ -67,7 +71,14 @@ public class BrowserActivity extends BaseActivity {
         final String id;
         final WebView web;
         final FrameLayout box;
-        Live(String id, WebView web, FrameLayout box) { this.id = id; this.web = web; this.box = box; }
+        /** The page's colour, which the bar takes over. */
+        int color;
+        /** Covers the page while it first loads, and when there is no internet. */
+        View cover;
+        boolean failed;
+        Live(String id, WebView web, FrameLayout box, int color) {
+            this.id = id; this.web = web; this.box = box; this.color = color;
+        }
     }
 
     /** Puts text where the person was typing, or in the page's message box. It never sends. */
@@ -86,6 +97,14 @@ public class BrowserActivity extends BaseActivity {
         + "var U=vis('input[type=email],input[autocomplete~=username],input[name=email],input[name=username]')"
         + "||(P?vis('input[type=text],input[type=tel]'):null);";
 
+    /** The colour at the top of the page as "r,g,b". A canvas turns any CSS colour into numbers. */
+    private static final String PAGE_COLOR =
+        "(function(){var e=document.elementFromPoint(innerWidth/2,3)||document.body,c;"
+        + "var x=document.createElement('canvas');x.width=x.height=1;x=x.getContext('2d');"
+        + "for(;e;e=e.parentElement){x.clearRect(0,0,1,1);x.fillStyle=getComputedStyle(e).backgroundColor;"
+        + "x.fillRect(0,0,1,1);c=x.getImageData(0,0,1,1).data;if(c[3]>250)return c[0]+','+c[1]+','+c[2];}"
+        + "return '255,255,255';})()";
+
     private Store store;
     private Vault vault;
     private final Map<String, Live> live = new LinkedHashMap<>(); // least recently used first
@@ -96,11 +115,10 @@ public class BrowserActivity extends BaseActivity {
     private String id;
     private WebView web;
     private LinearLayout pages;
-    private LinearLayout dockTabs;
-    private HorizontalScrollView dockScroll;
-    private View dock;
+    private LinearLayout bar;
+    private TextView badge, title, site;
+    private final List<TextView> barTexts = new ArrayList<>();
     private PermissionRequest access;
-    private EditText address;
     private ProgressBar progress;
     private FrameLayout frame;
     private View fullscreen;
@@ -144,26 +162,109 @@ public class BrowserActivity extends BaseActivity {
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         s.setUseWideViewPort(true);
         s.setLoadWithOverviewMode(true);
-        s.setBuiltInZoomControls(true);
+        // Only a computer-wide page needs pinching; one that fits should stay put like an app.
+        boolean wide = tab.pc && tab.wide;
+        s.setSupportZoom(wide);
+        s.setBuiltInZoomControls(wide);
         s.setDisplayZoomControls(false);
-        if (tab.pc && !PcMode.apply(this, w)) {
+        w.setVerticalScrollBarEnabled(false);
+        w.setHorizontalScrollBarEnabled(false);
+        w.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        w.setBackgroundColor(bg);
+        if (tab.pc && !PcMode.apply(this, w, tab.wide)) {
             toast("PC mode পুরো কাজ করতে Play Store থেকে Android System WebView update করুন");
         }
         FrameLayout box = new FrameLayout(this);
         box.addView(w, new FrameLayout.LayoutParams(-1, -1));
         pages.addView(box, new LinearLayout.LayoutParams(-1, 0, 1));
-        Live l = new Live(tab.id, w, box);
+        Live l = new Live(tab.id, w, box, bg);
         live.put(tab.id, l);
         connectPage(l);
+        coverLoading(l, tab);
         w.loadUrl(tab.url);
         return l;
+    }
+
+    // ---- what is shown instead of a page that is not there yet
+
+    private LinearLayout newCover(Live l) {
+        uncover(l);
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.VERTICAL);
+        c.setGravity(Gravity.CENTER);
+        c.setPadding(dp(32), 0, dp(32), dp(48));
+        c.setBackgroundColor(bg);
+        c.setClickable(true);
+        l.cover = c;
+        l.box.addView(c, new FrameLayout.LayoutParams(-1, -1));
+        return c;
+    }
+
+    private void coverLoading(Live l, Account a) {
+        LinearLayout c = newCover(l);
+        TextView b = label("", 30, Color.WHITE);
+        paintBadge(b, a);
+        c.addView(b, new LinearLayout.LayoutParams(dp(84), dp(84)));
+        TextView n = label(a.name, 20, text);
+        n.setGravity(Gravity.CENTER);
+        n.setPadding(0, dp(14), 0, dp(18));
+        c.addView(n);
+        c.addView(new ProgressBar(this), new LinearLayout.LayoutParams(dp(32), dp(32)));
+    }
+
+    private void coverFailed(Live l) {
+        l.failed = true;
+        l.color = bg;
+        if (l == active) paintBar();
+        LinearLayout c = newCover(l);
+        TextView t = label("খোলা যাচ্ছে না", 20, text);
+        t.setGravity(Gravity.CENTER);
+        c.addView(t);
+        TextView why = label("Internet চালু আছে কিনা দেখুন। আপনার login ঠিক আছে।", 15, sub);
+        why.setGravity(Gravity.CENTER);
+        why.setPadding(0, dp(8), 0, dp(20));
+        c.addView(why);
+        TextView again = label("আবার চেষ্টা করুন", 16, Color.WHITE);
+        again.setGravity(Gravity.CENTER);
+        again.setBackground(box(ACCENT, 0, 24));
+        again.setOnClickListener(v -> reload(l));
+        c.addView(again, new LinearLayout.LayoutParams(dp(200), dp(48)));
+    }
+
+    private void uncover(Live l) {
+        if (l.cover != null) l.box.removeView(l.cover);
+        l.cover = null;
+    }
+
+    private void reload(Live l) {
+        Account a = store.find(store.load(), l.id);
+        if (l.failed && a != null) coverLoading(l, a);
+        l.failed = false;
+        l.web.reload();
+    }
+
+    private void open(String url) {
+        active.failed = false;
+        uncover(active);
+        web.loadUrl(url);
+    }
+
+    /** Asks the page for its colour, so that the bar looks like part of it. */
+    private void readColor(Live l) {
+        if (l.failed || live.get(l.id) != l) return;
+        l.web.evaluateJavascript(PAGE_COLOR, r -> {
+            String[] c = r == null ? new String[0] : r.replace("\"", "").split(",");
+            if (c.length != 3 || l.failed) return;
+            l.color = Color.rgb(Integer.parseInt(c[0]), Integer.parseInt(c[1]), Integer.parseInt(c[2]));
+            if (l == active) paintBar();
+        });
     }
 
     /** Shows a tab in place of the active one. On a split screen the other half stays. */
     private void show(String wanted) {
         Account tab = store.find(store.load(), wanted);
         if (tab == null) { toList(); return; }
-        if (active != null && active.id.equals(wanted)) { drawDock(); return; }
+        if (active != null && active.id.equals(wanted)) return;
         if (other != null && other.id.equals(wanted)) { activate(other); return; }
         closeFullscreen();
         if (active != null) remember(active);
@@ -193,14 +294,13 @@ public class BrowserActivity extends BaseActivity {
         }
         for (Live l : live.values()) {
             l.box.setVisibility(l == active || l == other ? View.VISIBLE : View.GONE);
+            // On a split screen the edge shows which half the bar belongs to.
             int edge = other == null ? 0 : dp(2);
             l.box.setPadding(edge, edge, edge, edge);
             l.box.setBackgroundColor(l == active ? 0xFFE0A030 : 0xFF6F8086);
         }
-        address.clearFocus();
-        showAddress(web.getUrl());
-        progress.setVisibility(web.getProgress() < 100 ? View.VISIBLE : View.INVISIBLE);
-        drawDock();
+        showProgress(web.getProgress());
+        drawBar();
     }
 
     /** Stops a tab. Its login and page stay saved. */
@@ -234,10 +334,10 @@ public class BrowserActivity extends BaseActivity {
         if (other != null) { other = null; settle(); return; }
         List<Account> all = store.load();
         all.removeIf(a -> a.id.equals(id));
-        if (all.isEmpty()) { toast("আরেকটা ট্যাব খুলুন, তারপর দুটো পাশাপাশি দেখা যাবে"); return; }
+        if (all.isEmpty()) { toast("আরেকটা account যোগ করুন, তারপর দুটো পাশাপাশি দেখা যাবে"); return; }
         String[] names = new String[all.size()];
         for (int i = 0; i < names.length; i++) names[i] = all.get(i).name;
-        new AlertDialog.Builder(this).setTitle("সাথে কোন ট্যাব দেখবেন?").setItems(names, (d, w) -> {
+        new AlertDialog.Builder(this).setTitle("সাথে কোন account দেখবেন?").setItems(names, (d, w) -> {
             Live l = live.get(all.get(w).id);
             other = l != null ? l : start(all.get(w));
             store.opened(other.id);
@@ -250,104 +350,148 @@ public class BrowserActivity extends BaseActivity {
     private void buildScreen() {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout bar = new LinearLayout(this);
+        bar = new LinearLayout(this);
         bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setBackgroundColor(0xFF1F4E5F);
-        bar.setPadding(dp(4), dp(4), dp(4), dp(4));
+        bar.addView(barButton("‹", "সব account", v -> toList()));
 
-        bar.addView(barButton("☰", "ট্যাবের তালিকা", v -> toList()));
-        address = new EditText(this);
-        address.setSingleLine(true);
-        address.setTextSize(15);
-        address.setTextColor(0xFF222222);
-        address.setBackgroundColor(Color.WHITE);
-        address.setPadding(dp(10), dp(9), dp(10), dp(9));
-        address.setHint("ঠিকানা বা search লিখুন");
-        address.setSelectAllOnFocus(true);
-        address.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
-        address.setImeOptions(EditorInfo.IME_ACTION_GO);
-        address.setOnEditorActionListener((v, action, e) -> { go(); return true; });
-        address.setOnFocusChangeListener((v, focused) -> { if (!focused && web != null) showAddress(web.getUrl()); });
-        bar.addView(address, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        bar.addView(barButton("＋", "নতুন ট্যাব", v -> {
-            show(store.newTab());
-        }));
+        LinearLayout who = new LinearLayout(this);
+        who.setGravity(Gravity.CENTER_VERTICAL);
+        who.setContentDescription("Account বদলান");
+        who.setOnClickListener(v -> switcher());
+        badge = label("", 13, Color.WHITE);
+        who.addView(badge, new LinearLayout.LayoutParams(dp(30), dp(30)));
+        LinearLayout words = new LinearLayout(this);
+        words.setOrientation(LinearLayout.VERTICAL);
+        words.setPadding(dp(10), 0, dp(4), 0);
+        title = label("", 17, text);
+        title.setSingleLine(true);
+        title.setEllipsize(TextUtils.TruncateAt.END);
+        site = label("", 12, sub);
+        site.setSingleLine(true);
+        site.setEllipsize(TextUtils.TruncateAt.START); // the end of a site's name is the part to trust
+        words.addView(title);
+        words.addView(site);
+        who.addView(words, new LinearLayout.LayoutParams(-2, -2));
+        TextView arrow = label("▾", 16, text);
+        barTexts.add(arrow);
+        barTexts.add(title);
+        barTexts.add(site);
+        who.addView(arrow);
+        bar.addView(who, new LinearLayout.LayoutParams(0, dp(50), 1));
+        bar.addView(barButton("✎", "Prompt বসান", v -> startActivityForResult(
+            new Intent(this, PromptsActivity.class).putExtra("pick", true), REQ_PROMPT)));
         bar.addView(barButton("⋮", "মেনু", this::showMenu));
         root.addView(bar);
 
         progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         progress.setMax(100);
-        root.addView(progress, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(3)));
+        root.addView(progress, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(2)));
         pages = new LinearLayout(this);
         pages.setOrientation(LinearLayout.VERTICAL);
         root.addView(pages, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
-        root.addView(buildDock());
 
         frame = new FrameLayout(this);
         frame.addView(root);
         setContentView(frame);
-        // The keyboard needs the room, so the bottom bar steps aside while it is open.
-        frame.getViewTreeObserver().addOnGlobalLayoutListener(() -> {
-            Rect seen = new Rect();
-            frame.getWindowVisibleDisplayFrame(seen);
-            int want = seen.height() < frame.getRootView().getHeight() * 3 / 4 ? View.GONE : View.VISIBLE;
-            if (dock.getVisibility() != want) dock.setVisibility(want);
+    }
+
+    private void showProgress(int p) {
+        progress.setProgress(p);
+        // The loading screen has its own spinner.
+        progress.setVisibility(p < 100 && active.cover == null ? View.VISIBLE : View.INVISIBLE);
+    }
+
+    private void drawBar() {
+        Account a = store.find(store.load(), id);
+        if (a == null) return;
+        paintBadge(badge, a);
+        title.setText(a.name);
+        drawSite(a);
+        paintBar();
+    }
+
+    /**
+     * On the account's own site only its name shows. Anywhere else, such as another company's
+     * login page, the site shows too, so that a password is never typed blind.
+     */
+    private void drawSite(Account a) {
+        String url = web.getUrl();
+        Uri u = Uri.parse(url == null || !url.startsWith("http") ? "" : url);
+        String host = u.getHost(), home = Uri.parse(a.home).getHost();
+        if (home != null) home = key(home);
+        boolean own = host == null || home != null && "https".equals(u.getScheme())
+            && (host.equals(home) || host.endsWith("." + home));
+        site.setVisibility(own ? View.GONE : View.VISIBLE);
+        if (!own) site.setText(("https".equals(u.getScheme()) ? "🔒 " : "⚠ নিরাপদ নয় · ") + host);
+    }
+
+    private void paintBar() {
+        bar.setBackgroundColor(active.color);
+        frame.setBackgroundColor(active.color);
+        int ink = isLight(active.color) ? 0xFF1D2629 : 0xFFF2F5F6;
+        for (TextView t : barTexts) t.setTextColor(ink);
+        if (fullscreen == null) paintBars(active.color);
+    }
+
+    /** Every account in a sheet from the bottom, one tap away. */
+    private void switcher() {
+        List<Account> all = store.load();
+        Dialog d = new Dialog(this);
+        d.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        LinearLayout sheet = new LinearLayout(this);
+        sheet.setOrientation(LinearLayout.VERTICAL);
+        sheet.setPadding(dp(8), dp(16), dp(8), dp(16));
+        sheet.setBackground(box(card, 0, 22));
+        TextView head = label("Account বদলান", 18, text);
+        head.setPadding(dp(12), 0, 0, dp(8));
+        sheet.addView(head);
+        ListView list = new ListView(this);
+        list.setDivider(null);
+        list.setAdapter(new BaseAdapter() {
+            @Override public int getCount() { return all.size(); }
+            @Override public Object getItem(int i) { return all.get(i); }
+            @Override public long getItemId(int i) { return i; }
+            @Override public View getView(int i, View old, ViewGroup parent) {
+                Account a = all.get(i);
+                LinearLayout row = new LinearLayout(BrowserActivity.this);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setPadding(dp(12), dp(8), dp(12), dp(8));
+                TextView b = label("", 15, Color.WHITE);
+                paintBadge(b, a);
+                row.addView(b, new LinearLayout.LayoutParams(dp(40), dp(40)));
+                TextView n = label(a.name, 17, a.id.equals(id) ? strong : text);
+                n.setSingleLine(true);
+                n.setEllipsize(TextUtils.TruncateAt.END);
+                n.setPadding(dp(14), 0, 0, 0);
+                row.addView(n, new LinearLayout.LayoutParams(0, -2, 1));
+                if (a.id.equals(id)) row.addView(label("✓", 18, strong));
+                return row;
+            }
         });
-    }
-
-    private View buildDock() {
-        LinearLayout d = new LinearLayout(this);
-        d.setGravity(Gravity.CENTER_VERTICAL);
-        d.setBackgroundColor(0xFF173B48);
-        dockTabs = new LinearLayout(this);
-        dockScroll = new HorizontalScrollView(this);
-        dockScroll.setHorizontalScrollBarEnabled(false);
-        dockScroll.addView(dockTabs);
-        d.addView(dockScroll, new LinearLayout.LayoutParams(0, -2, 1));
-        d.addView(barButton("✎", "Prompt বসান", v -> startActivityForResult(
-            new Intent(this, PromptsActivity.class).putExtra("pick", true), REQ_PROMPT)));
-        d.addView(barButton("⊟", "Split screen", v -> toggleSplit()));
-        dock = d;
-        return d;
-    }
-
-    /** The bottom bar: every tab, one tap away. */
-    private void drawDock() {
-        dockTabs.removeAllViews();
-        for (Account a : store.load()) {
-            boolean on = a.id.equals(id);
-            LinearLayout cell = new LinearLayout(this);
-            cell.setOrientation(LinearLayout.VERTICAL);
-            cell.setGravity(Gravity.CENTER_HORIZONTAL);
-            cell.setPadding(dp(4), dp(5), dp(4), dp(5));
-            if (on) cell.setBackground(box(0xFF2F6477, 0xFF8CCBD6, 10));
-            TextView badge = label("", 13, Color.WHITE);
-            paintBadge(badge, a);
-            cell.addView(badge, new LinearLayout.LayoutParams(dp(30), dp(30)));
-            TextView name = label(a.name, 11, on ? Color.WHITE : 0xFFBFD2D8);
-            name.setSingleLine(true);
-            name.setEllipsize(TextUtils.TruncateAt.END);
-            name.setGravity(Gravity.CENTER);
-            cell.addView(name, new LinearLayout.LayoutParams(-1, -2));
-            cell.setContentDescription("ট্যাব " + a.name);
-            cell.setOnClickListener(v -> show(a.id));
-            dockTabs.addView(cell, new LinearLayout.LayoutParams(dp(68), -2));
-            if (on) dockScroll.post(() -> dockScroll.smoothScrollTo(
-                cell.getLeft() - (dockScroll.getWidth() - cell.getWidth()) / 2, 0));
-        }
+        list.setOnItemClickListener((p, v, i, x) -> { d.dismiss(); show(all.get(i).id); });
+        int room = getResources().getDisplayMetrics().heightPixels * 6 / 10;
+        sheet.addView(list, new LinearLayout.LayoutParams(-1, Math.min(all.size() * dp(56), room)));
+        d.setContentView(sheet);
+        Window w = d.getWindow();
+        w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        w.setLayout(-1, -2);
+        w.setGravity(Gravity.BOTTOM);
+        w.setWindowAnimations(android.R.style.Animation_InputMethod);
+        d.show();
+        for (int i = 0; i < all.size(); i++) if (all.get(i).id.equals(id)) list.setSelection(Math.max(0, i - 2));
     }
 
     private Button barButton(String text, String description, View.OnClickListener l) {
         Button b = new Button(this, null, android.R.attr.borderlessButtonStyle);
         b.setText(text);
-        b.setTextSize(20);
-        b.setTextColor(Color.WHITE);
+        b.setTextSize(22);
+        barTexts.add(b);
         b.setContentDescription(description);
         b.setMinWidth(0);
         b.setMinimumWidth(0);
         b.setPadding(0, 0, 0, 0);
         b.setOnClickListener(l);
-        b.setLayoutParams(new LinearLayout.LayoutParams(dp(46), dp(46)));
+        b.setLayoutParams(new LinearLayout.LayoutParams(dp(46), dp(50)));
         return b;
     }
 
@@ -369,9 +513,23 @@ public class BrowserActivity extends BaseActivity {
                 return true;
             }
             @Override public void doUpdateVisitedHistory(WebView v, String url, boolean isReload) {
-                if (l == active && !address.hasFocus()) showAddress(url);
+                if (l == active) drawBar();
+                v.postDelayed(() -> readColor(l), 500); // a page inside the site can have another colour
             }
-            @Override public void onPageFinished(WebView v, String url) { remember(l); }
+            @Override public void onPageCommitVisible(WebView v, String url) {
+                if (l.failed) return;
+                uncover(l);
+                readColor(l);
+            }
+            @Override public void onPageFinished(WebView v, String url) {
+                if (!l.failed) uncover(l);
+                remember(l);
+                readColor(l);
+                if (l == active) drawBar();
+            }
+            @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
+                if (r.isForMainFrame()) coverFailed(l);
+            }
             @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) {
                 // The phone ran short of memory: drop this page instead of closing the whole app.
                 boolean first = l == active;
@@ -389,9 +547,7 @@ public class BrowserActivity extends BaseActivity {
         });
         l.web.setWebChromeClient(new WebChromeClient() {
             @Override public void onProgressChanged(WebView v, int p) {
-                if (l != active) return;
-                progress.setProgress(p);
-                progress.setVisibility(p < 100 ? View.VISIBLE : View.INVISIBLE);
+                if (l == active) showProgress(p);
             }
             @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
                 if (fileCallback != null) fileCallback.onReceiveValue(null);
@@ -425,7 +581,7 @@ public class BrowserActivity extends BaseActivity {
         if (fullscreen == null) return;
         frame.removeView(fullscreen);
         fullscreen = null;
-        getWindow().getDecorView().setSystemUiVisibility(0);
+        paintBars(active == null ? bg : active.color);
         fullscreenCallback.onCustomViewHidden();
     }
 
@@ -474,13 +630,26 @@ public class BrowserActivity extends BaseActivity {
 
     // ---- moving around
 
-    private void go() {
-        String url = toUrl(address.getText().toString());
-        if (url == null) return;
-        getSystemService(InputMethodManager.class).hideSoftInputFromWindow(address.getWindowToken(), 0);
-        web.requestFocus();
-        showAddress(url);
-        web.loadUrl(url);
+    /** For the rare case that the person wants another page in this account. */
+    private void askAddress() {
+        EditText e = new EditText(this);
+        e.setSingleLine(true);
+        e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        e.setHint("ঠিকানা বা search লিখুন");
+        e.setText(web.getUrl());
+        e.setSelectAllOnFocus(true);
+        new AlertDialog.Builder(this).setTitle("অন্য পাতা খুলুন").setView(e).setNegativeButton("বাতিল", null)
+            .setPositiveButton("খুলুন", (d, w) -> {
+                String url = toUrl(e.getText().toString());
+                if (url != null && active != null) open(url);
+            }).show();
+    }
+
+    private void goHome() {
+        Account a = store.find(store.load(), id);
+        if (a == null) return;
+        Uri u = Uri.parse(a.url);
+        open(a.home.isEmpty() ? u.getScheme() + "://" + u.getAuthority() : a.home);
     }
 
     /** Turns typed text into a web address, or into a Google search. */
@@ -491,11 +660,6 @@ public class BrowserActivity extends BaseActivity {
         if (low.startsWith("https://") || low.startsWith("http://")) return t;
         if (t.matches("[^\\s/:@]+\\.[^\\s/:@.]{2,}(:\\d+)?([/?#]\\S*)?")) return "https://" + t;
         return "https://www.google.com/search?q=" + Uri.encode(t);
-    }
-
-    private void showAddress(String url) {
-        address.setText(url == null ? "" : url);
-        address.setSelection(0); // keep the site name in view, not the end of a long link
     }
 
     /** Saves where this tab is, so that it opens on the same page next time. */
@@ -510,33 +674,62 @@ public class BrowserActivity extends BaseActivity {
         boolean renamed = !tab.named && title != null && !title.trim().isEmpty() && !title.trim().equals(tab.name);
         if (renamed) tab.name = title.trim();
         store.save(all);
-        if (renamed && active != null) drawDock();
+        if (renamed && l == active) drawBar();
     }
 
     private void showMenu(View anchor) {
         Account tab = store.find(store.load(), id);
         if (tab == null) return;
         PopupMenu m = new PopupMenu(this, anchor);
-        m.getMenu().add(0, 6, 0, tab.pc ? "💻 PC mode চালু (বন্ধ করুন)" : "📱 Mobile mode (PC mode চালু করুন)");
-        String[] items = {"🔑 Password বসান", "💾 Password সেভ করুন", "ট্যাবের নাম দিন",
-            "↻ Reload", "→ সামনের পাতা", "Link share করুন"};
-        for (int i = 0; i < items.length; i++) m.getMenu().add(0, i, i + 1, items[i]);
-        m.getMenu().findItem(4).setEnabled(web.canGoForward());
+        String[] items = {"শুরুর পাতা", "Refresh", "নাম বদলান", "Home screen-এ icon বসান",
+            other == null ? "Split screen" : "Split screen বন্ধ", "Password বসান", "Password সেভ করুন"};
+        for (int i = 0; i < items.length; i++) m.getMenu().add(0, i, i, items[i]);
+        SubMenu more = m.getMenu().addSubMenu(0, 100, 100, "আরও");
+        if (tab.pc) more.add(0, 7, 0, tab.wide ? "পাতা ফোনের মাপে দেখুন" : "পাতা PC-র মাপে দেখুন");
+        more.add(0, 8, 1, tab.pc ? "PC mode বন্ধ করুন" : "PC mode চালু করুন");
+        more.add(0, 9, 2, "সামনের পাতা").setEnabled(web.canGoForward());
+        more.add(0, 10, 3, "অন্য পাতা খুলুন");
+        more.add(0, 11, 4, "Link share করুন");
         m.setOnMenuItemClickListener(item -> {
             switch (item.getItemId()) {
-                case 0: fillLogin(); break;
-                case 1: readLogin(); break;
+                case 0: goHome(); break;
+                case 1: reload(active); break;
                 case 2: rename(); break;
-                case 3: web.reload(); break;
-                case 4: web.goForward(); break;
-                case 6: switchMode(); break;
-                default:
+                case 3: pin(tab); break;
+                case 4: toggleSplit(); break;
+                case 5: fillLogin(); break;
+                case 6: readLogin(); break;
+                case 7: switchWidth(); break;
+                case 8: switchMode(); break;
+                case 9: web.goForward(); break;
+                case 10: askAddress(); break;
+                case 11:
                     if (web.getUrl() != null) startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND)
                         .setType("text/plain").putExtra(Intent.EXTRA_TEXT, web.getUrl()), null));
+                    break;
+                default: return false; // opens the submenu
             }
             return true;
         });
         m.show();
+    }
+
+    /** Phone width or computer width. The site sees the same device either way, so logins stay. */
+    private void switchWidth() {
+        List<Account> all = store.load();
+        Account tab = store.find(all, id);
+        if (tab == null) return;
+        tab.wide = !tab.wide;
+        store.save(all);
+        restart();
+    }
+
+    /** Starts the active account again with its new settings, in the same half of a split screen. */
+    private void restart() {
+        Live l = active;
+        active = null;
+        stop(l);
+        show(l.id);
     }
 
     /** Turns PC mode on or off for this tab, then opens the same page again in the new mode. */
@@ -551,10 +744,7 @@ public class BrowserActivity extends BaseActivity {
             .setPositiveButton("হ্যাঁ", (d, w) -> {
                 tab.pc = !tab.pc;
                 store.save(all);
-                Live l = active;
-                active = null;
-                stop(l);
-                show(l.id);
+                restart();
             }).show();
     }
 
@@ -565,7 +755,7 @@ public class BrowserActivity extends BaseActivity {
         EditText name = new EditText(this);
         name.setSingleLine(true);
         name.setText(tab.name);
-        new AlertDialog.Builder(this).setTitle("ট্যাবের নাম").setView(name)
+        new AlertDialog.Builder(this).setTitle("Account-এর নাম").setView(name)
             .setNegativeButton("বাতিল", null)
             .setPositiveButton("সেভ", (d, w) -> {
                 String n = name.getText().toString().trim();
@@ -573,7 +763,8 @@ public class BrowserActivity extends BaseActivity {
                 tab.name = n;
                 tab.named = true;
                 store.save(all);
-                drawDock();
+                renamePin(tab);
+                drawBar();
             }).show();
     }
 
@@ -623,7 +814,7 @@ public class BrowserActivity extends BaseActivity {
         pass.setText(p);
         box.addView(user);
         box.addView(pass);
-        new AlertDialog.Builder(this).setTitle(key(host)).setMessage("শুধু এই ট্যাবের জন্য সেভ হবে").setView(box)
+        new AlertDialog.Builder(this).setTitle(key(host)).setMessage("শুধু এই account-এর জন্য সেভ হবে").setView(box)
             .setNegativeButton("বাতিল", null)
             .setPositiveButton("সেভ", (d, w) -> {
                 if (pass.length() == 0) { toast("Password খালি, সেভ হয়নি"); return; }
@@ -648,7 +839,7 @@ public class BrowserActivity extends BaseActivity {
             toast("সেভ করা password পড়া যায়নি, আবার সেভ করুন");
             return;
         }
-        if (login == null) { toast("এই ট্যাবে " + key(host) + "-এর password সেভ নেই"); return; }
+        if (login == null) { toast("এই account-এ " + key(host) + "-এর password সেভ নেই"); return; }
         // The host is checked again inside the page, in case it moved on in the meantime.
         String js = "(function(h,u,p){if(location.hostname!==h||location.protocol!=='https:')return 0;"
             + FIND_FIELDS
@@ -719,7 +910,11 @@ public class BrowserActivity extends BaseActivity {
 
     @Override public void onBackPressed() {
         if (fullscreen != null) closeFullscreen();
-        else if (web != null && web.canGoBack()) web.goBack();
+        else if (web != null && web.canGoBack()) {
+            active.failed = false;
+            uncover(active);
+            web.goBack();
+        }
         else toList();
     }
 

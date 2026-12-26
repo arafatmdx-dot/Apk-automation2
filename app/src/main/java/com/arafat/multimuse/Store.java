@@ -15,7 +15,6 @@ import org.json.JSONObject;
 /** Saves the tab list, the prompts, and the profiles still waiting to be erased. */
 class Store {
     static final String[] GROUPS = {"কাজ", "ব্যক্তিগত", "অন্যান্য"};
-    static final String HOME = "https://www.google.com";
     static final String MUSE = "https://muse.ai";
 
     private final SharedPreferences prefs;
@@ -32,6 +31,9 @@ class Store {
                 x.named = o.optBoolean("named", true);
                 // Tabs from before PC mode stay as they were: a changed device can end a login.
                 x.pc = o.optBoolean("pc", false);
+                x.wide = o.optBoolean("wide", false);
+                // Accounts from before 0.7 have no first page saved; the Muse ones go by their name.
+                x.home = o.optString("home", x.name.matches("Muse \\d+") ? MUSE : "");
                 x.group = o.optString("group", "");
                 x.lastOpened = o.optLong("last", 0);
                 x.opens = o.optInt("opens", 0);
@@ -50,6 +52,7 @@ class Store {
             for (Account x : list) {
                 a.put(new JSONObject().put("id", x.id).put("name", x.name).put("url", x.url)
                     .put("named", x.named).put("pc", x.pc).put("group", x.group)
+                    .put("wide", x.wide).put("home", x.home)
                     .put("last", x.lastOpened).put("opens", x.opens).put("remind", x.remindAt));
             }
         } catch (JSONException e) {
@@ -63,14 +66,12 @@ class Store {
         return null;
     }
 
-    /** Adds a tab with a fresh, empty profile and returns its id. */
-    String newTab() { return add("নতুন ট্যাব", HOME, false, "").id; }
-
     Account add(String name, String url, boolean named, String group) {
         List<Account> all = load();
         Account a = new Account(UUID.randomUUID().toString(), name, url);
         a.named = named;
         a.pc = true;
+        a.home = url;
         a.group = group;
         all.add(a);
         save(all);
@@ -143,6 +144,7 @@ class Store {
             Account a = new Account(UUID.randomUUID().toString(), t.getString("name"), url);
             a.named = t.optBoolean("named", true);
             a.pc = t.optBoolean("pc", true);
+            a.home = url;
             a.group = t.optString("group", "");
             all.add(a);
         }

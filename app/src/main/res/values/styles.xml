@@ -2,13 +2,11 @@
     <style name="AppTheme" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:colorPrimary">#1F4E5F</item>
         <item name="android:colorAccent">#1F4E5F</item>
-        <item name="android:statusBarColor">#1F4E5F</item>
-        <item name="android:windowBackground">@android:color/white</item>
+        <item name="android:windowBackground">#F1F5F6</item>
     </style>
     <style name="AppThemeDark" parent="android:Theme.Material.NoActionBar">
         <item name="android:colorPrimary">#1F4E5F</item>
         <item name="android:colorAccent">#8CCBD6</item>
-        <item name="android:statusBarColor">#1F4E5F</item>
-        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:windowBackground">#11181B</item>
     </style>
 </resources>

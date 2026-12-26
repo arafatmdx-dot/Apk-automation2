@@ -9,6 +9,10 @@ class Account {
     boolean named = true;
     /** True when sites are asked for their computer version in this tab. */
     boolean pc = false;
+    /** True to lay pages out at a computer's width instead of fitting them to the phone. */
+    boolean wide = false;
+    /** The account's own first page, or empty for the front page of its last site. */
+    String home = "";
     String group = "";
     long lastOpened = 0;
     int opens = 0;
