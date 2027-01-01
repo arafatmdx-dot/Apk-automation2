@@ -15,6 +15,9 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.Message;
 import android.text.InputType;
 import android.text.TextUtils;
 import android.view.Gravity;
@@ -37,7 +40,8 @@ import android.widget.BaseAdapter;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
-import android.widget.ListView;
+import android.widget.GridView;
+import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.PopupMenu;
 import android.widget.ProgressBar;
@@ -47,6 +51,7 @@ import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
 import java.security.GeneralSecurityException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -61,23 +66,34 @@ import org.json.JSONObject;
  */
 public class BrowserActivity extends BaseActivity {
     private static final int REQ_FILE = 1, REQ_PROMPT = 2, REQ_ACCESS = 3;
-    /** Tabs kept running. More than this makes ordinary phones run out of memory. */
-    private static final int MAX_LIVE = 4;
+    /** Links kept open beside one Muse. */
+    private static final int MAX_LINKS = 6;
+    /** Companies whose pages a Muse login passes through, so they must stay in the account's own page. */
+    private static final String[] LOGIN = {"meta.com", "meta.ai", "facebook.com", "fb.com", "instagram.com",
+        "accounts.google.com", "appleid.apple.com"};
     /** The window that is open now, so that deleting a tab in the list can stop it here. */
     private static BrowserActivity open;
 
     /** A tab that is running. */
     private static class Live {
         final String id;
-        final WebView web;
+        /** The account's own page. */
+        final WebView main;
+        /** Links opened from it, each in a tab of its own, with the same login. */
+        final List<WebView> links = new ArrayList<>();
+        /** The one of these that shows now. */
+        WebView web;
         final FrameLayout box;
+        /** The newest reply already seen, and the page it was on. */
+        String reply, path;
+        long started = System.currentTimeMillis();
         /** The page's colour, which the bar takes over. */
         int color;
         /** Covers the page while it first loads, and when there is no internet. */
         View cover;
         boolean failed;
         Live(String id, WebView web, FrameLayout box, int color) {
-            this.id = id; this.web = web; this.box = box; this.color = color;
+            this.id = id; this.main = web; this.web = web; this.box = box; this.color = color;
         }
     }
 
@@ -116,7 +132,14 @@ public class BrowserActivity extends BaseActivity {
     private String id;
     private WebView web;
     private LinearLayout pages;
-    private LinearLayout bar;
+    private LinearLayout bar, tabs, queueBar;
+    private HorizontalScrollView tabScroll;
+    private final Handler clock = new Handler(Looper.getMainLooper());
+    private boolean resumed;
+    /** Accounts still to get the same text, one after another. */
+    private List<String> queue;
+    private int queueAt;
+    private String queueText;
     private TextView badge, title, site;
     private final List<TextView> barTexts = new ArrayList<>();
     private PermissionRequest access;
@@ -138,19 +161,59 @@ public class BrowserActivity extends BaseActivity {
         vault = new Vault(this);
         open = this;
         buildScreen();
-        show(getIntent().getStringExtra("id"));
+        arrive(getIntent());
+        clock.postDelayed(this::listen, 4000);
     }
 
     @Override protected void onNewIntent(Intent i) {
         super.onNewIntent(i);
         setIntent(i);
-        if (pages != null && i.hasExtra("id")) show(i.getStringExtra("id"));
+        if (pages != null && i.hasExtra("id")) arrive(i);
     }
+
+    private void arrive(Intent i) {
+        show(i.getStringExtra("id"));
+        ArrayList<String> ids = i.getStringArrayListExtra("queue");
+        if (ids == null || active == null) return;
+        queue = ids;
+        queueText = i.getStringExtra("text");
+        queueAt = 0;
+        i.removeExtra("queue"); // once only, also after the phone closes and reopens this screen
+        queueStep();
+    }
+
+    static boolean isLive(String id) { return open != null && open.live.containsKey(id); }
+
+    /** The list changed the text size or how many accounts may run. */
+    static void settingsChanged() {
+        if (open == null || open.active == null) return;
+        for (Live l : open.live.values()) {
+            l.main.getSettings().setTextZoom(open.zoom());
+            for (WebView w : l.links) w.getSettings().setTextZoom(open.zoom());
+        }
+        open.settle();
+    }
+
+    private int zoom() { return settings().getInt("zoom", 100); }
 
     // ---- running tabs
 
     /** Starts a tab in its own profile. */
     private Live start(Account tab) {
+        WebView w = newWeb(tab);
+        FrameLayout box = new FrameLayout(this);
+        box.addView(w, new FrameLayout.LayoutParams(-1, -1));
+        pages.addView(box, new LinearLayout.LayoutParams(-1, 0, 1));
+        Live l = new Live(tab.id, w, box, bg);
+        live.put(tab.id, l);
+        connectPage(l, w);
+        coverLoading(l, tab);
+        // Older versions could save a link's address here; Muse itself is what the person expects.
+        w.loadUrl(isOwn(tab, Uri.parse(tab.url)) ? tab.url : tab.home);
+        return l;
+    }
+
+    private WebView newWeb(Account tab) {
         WebView w = new WebView(this);
         WebViewCompat.setProfile(w, tab.profile()); // must come before any other use
         Profile p = WebViewCompat.getProfile(w);
@@ -161,6 +224,8 @@ public class BrowserActivity extends BaseActivity {
         s.setDomStorageEnabled(true);
         s.setAllowFileAccess(false);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        s.setSupportMultipleWindows(true);
+        s.setTextZoom(zoom());
         s.setUseWideViewPort(true);
         s.setLoadWithOverviewMode(true);
         // Only a computer-wide page needs pinching; one that fits should stay put like an app.
@@ -175,15 +240,205 @@ public class BrowserActivity extends BaseActivity {
         if (tab.pc && !PcMode.apply(this, w, tab.wide)) {
             toast("PC mode পুরো কাজ করতে Play Store থেকে Android System WebView update করুন");
         }
-        FrameLayout box = new FrameLayout(this);
-        box.addView(w, new FrameLayout.LayoutParams(-1, -1));
-        pages.addView(box, new LinearLayout.LayoutParams(-1, 0, 1));
-        Live l = new Live(tab.id, w, box, bg);
-        live.put(tab.id, l);
-        connectPage(l);
-        coverLoading(l, tab);
-        w.loadUrl(tab.url);
-        return l;
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            WebViewCompat.addDocumentStartJavaScript(w, Page.KEEP_FILES, Collections.singleton("*"));
+        }
+        return w;
+    }
+
+    // ---- links beside Muse
+
+    /** True on the account's own site, or when the account has no site of its own. */
+    private static boolean isOwn(Account a, Uri u) {
+        String host = u.getHost(), home = Uri.parse(a.home).getHost();
+        if (home == null) return true;
+        home = key(home);
+        return host != null && (host.equals(home) || host.endsWith("." + home));
+    }
+
+    private static boolean isLogin(Uri u) {
+        for (String s : LOGIN) if (u.getHost() != null && (u.getHost().equals(s) || u.getHost().endsWith("." + s))) return true;
+        return false;
+    }
+
+    private WebView addLink(Live l) {
+        Account a = store.find(store.load(), l.id);
+        if (a == null) return null;
+        if (l.links.size() >= MAX_LINKS) closeLink(l, l.links.get(0));
+        WebView w = newWeb(a);
+        l.links.add(w);
+        l.box.addView(w, new FrameLayout.LayoutParams(-1, -1));
+        connectPage(l, w);
+        front(l, w);
+        return w;
+    }
+
+    private void openLink(Live l, String url) {
+        WebView w = addLink(l);
+        if (w != null) w.loadUrl(url);
+    }
+
+    private void closeLink(Live l, WebView w) {
+        if (!l.links.remove(w)) return;
+        l.box.removeView(w);
+        if (l.web == w) front(l, l.main);
+        new Handler(Looper.getMainLooper()).post(w::destroy); // not while the page itself is calling us
+        if (l == active) drawTabs();
+    }
+
+    /** Puts one page of an account on top. The others keep running underneath. */
+    private void front(Live l, WebView w) {
+        l.web = w;
+        l.main.setVisibility(w == l.main ? View.VISIBLE : View.GONE);
+        for (WebView x : l.links) x.setVisibility(x == w ? View.VISIBLE : View.GONE);
+        if (l.cover != null) l.cover.setVisibility(w == l.main ? View.VISIBLE : View.GONE);
+        if (l == active) {
+            web = w;
+            showProgress(w.getProgress());
+            drawBar();
+        }
+        readColor(l);
+    }
+
+    private void drawTabs() {
+        Account a = active == null ? null : store.find(store.load(), id);
+        if (a == null) return;
+        String at = active.main.getUrl();
+        boolean away = at != null && at.startsWith("http") && !isOwn(a, Uri.parse(at));
+        tabs.removeAllViews();
+        tabScroll.setVisibility(away || !active.links.isEmpty() ? View.VISIBLE : View.GONE);
+        if (tabScroll.getVisibility() == View.GONE) return;
+        Live l = active;
+        boolean muse = Store.MUSE.equals(a.home);
+        addTab(muse ? "Muse" : a.name, (muse ? "Muse" : a.name) + "-এ ফিরুন", web == l.main && !away, v -> {
+            front(l, l.main);
+            if (away) goHome();
+        }, null);
+        View now = null;
+        for (WebView w : l.links) {
+            Uri u = Uri.parse(w.getUrl() == null ? "" : w.getUrl());
+            String host = u.getHost() == null ? "খুলছে…" : key(u.getHost());
+            View t = addTab(host, host, w == web, v -> front(l, w), v -> closeLink(l, w));
+            if (w == web) now = t;
+        }
+        View show = now;
+        if (show != null) tabScroll.post(() -> tabScroll.smoothScrollTo(Math.max(0, show.getLeft() - dp(60)), 0));
+    }
+
+    private View addTab(String name, String what, boolean on, View.OnClickListener pick, View.OnClickListener close) {
+        int ink = isLight(active.color) ? 0xFF1D2629 : 0xFFF2F5F6;
+        LinearLayout t = new LinearLayout(this);
+        t.setGravity(Gravity.CENTER_VERTICAL);
+        t.setBackground(box(on ? ACCENT : 0, on ? 0 : ink & 0x55FFFFFF, 17));
+        TextView n = label(name, 14, on ? Color.WHITE : ink);
+        n.setGravity(Gravity.CENTER);
+        n.setMaxWidth(dp(150));
+        n.setSingleLine(true);
+        n.setEllipsize(TextUtils.TruncateAt.START);
+        n.setPadding(dp(14), 0, dp(close == null ? 14 : 4), 0);
+        n.setContentDescription(what);
+        n.setOnClickListener(pick);
+        t.addView(n, new LinearLayout.LayoutParams(-2, -1));
+        if (close != null) {
+            TextView x = label("✕", 14, on ? Color.WHITE : ink);
+            x.setGravity(Gravity.CENTER);
+            x.setContentDescription(name + " বন্ধ করুন");
+            x.setOnClickListener(close);
+            t.addView(x, new LinearLayout.LayoutParams(dp(36), -1));
+        }
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, dp(34));
+        p.setMargins(dp(3), dp(2), dp(3), dp(6));
+        tabs.addView(t, p);
+        return t;
+    }
+
+    // ---- new replies and the limit, read from pages that are already open
+
+    private void listen() {
+        List<Account> all = store.load();
+        for (Live l : new ArrayList<>(live.values())) {
+            Account a = store.find(all, l.id);
+            String url = l.main.getUrl();
+            if (l.failed || a == null || a.home.isEmpty() || url == null || !isOwn(a, Uri.parse(url))) continue;
+            l.main.evaluateJavascript(Page.STATUS, r -> heard(l, r));
+        }
+        clock.postDelayed(this::listen, resumed ? 4000 : 12000);
+    }
+
+    private void heard(Live l, String json) {
+        if (live.get(l.id) != l) return;
+        String path, reply, reset;
+        int used;
+        try {
+            JSONArray a = new JSONArray(json);
+            path = a.getString(0);
+            reply = a.getString(1);
+            used = a.getInt(2);
+            reset = a.getString(3);
+        } catch (JSONException e) { return; }
+        if (used >= 0) store.setLeft(l.id, 100 - used, reset);
+        // Another chat, or a page that is still filling up, shows old messages: that is no news.
+        boolean settled = path.equals(l.path) && System.currentTimeMillis() - l.started > 10_000;
+        boolean fresh = settled && !reply.isEmpty() && !reply.equals(l.reply);
+        l.path = path;
+        l.reply = reply;
+        boolean seen = resumed && (l == active || l == other);
+        if (!fresh || seen || store.unread(l.id)) return;
+        store.setUnread(l.id, true);
+        Account a = store.find(store.load(), l.id);
+        if (!resumed && a != null && settings().getBoolean("notice", true)) Reminders.reply(this, a);
+    }
+
+    // ---- the same text for several accounts, one after another
+
+    private void queueStep() {
+        queueBar.removeAllViews();
+        if (queue == null || queueAt >= queue.size()) { endQueue(); return; }
+        String now = queue.get(queueAt);
+        show(now);
+        if (active == null || !active.id.equals(now)) { queueAt++; queueStep(); return; }
+        front(active, active.main);
+        queueBar.setVisibility(View.VISIBLE);
+        TextView t = label("", 15, Color.WHITE);
+        queueBar.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
+        boolean last = queueAt == queue.size() - 1;
+        TextView next = label(last ? "শেষ" : "পরেরটা", 15, ACCENT);
+        next.setGravity(Gravity.CENTER);
+        next.setBackground(box(Color.WHITE, 0, 18));
+        next.setOnClickListener(v -> { queueAt++; queueStep(); });
+        queueBar.addView(next, new LinearLayout.LayoutParams(dp(92), dp(38)));
+        if (!last) {
+            TextView x = label("✕", 17, Color.WHITE);
+            x.setGravity(Gravity.CENTER);
+            x.setContentDescription("পাঠানো থামান");
+            x.setOnClickListener(v -> endQueue());
+            queueBar.addView(x, new LinearLayout.LayoutParams(dp(42), dp(42)));
+        }
+        String where = String.format(new java.util.Locale("bn"), "%d/%d · ", queueAt + 1, queue.size());
+        t.setText(where + "খুলছে…");
+        queueInsert(active, t, where, 0);
+    }
+
+    private void queueInsert(Live l, TextView t, String where, int tries) {
+        clock.postDelayed(() -> {
+            if (queue == null || t.getParent() != queueBar || l != active) return;
+            l.main.requestFocus();
+            l.main.evaluateJavascript("document.readyState!=='complete'?0:" + INSERT + JSONObject.quote(queueText) + ")", r -> {
+                if (queue == null || t.getParent() != queueBar) return;
+                if ("1".equals(r)) t.setText(where + "দেখে Send চাপুন");
+                else if (tries < 20) queueInsert(l, t, where, tries + 1);
+                else {
+                    getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("prompt", queueText));
+                    t.setText(where + "লেখার ঘর নেই, copy করা আছে");
+                }
+            });
+        }, 1500);
+    }
+
+    private void endQueue() {
+        queue = null;
+        queueBar.removeAllViews();
+        queueBar.setVisibility(View.GONE);
     }
 
     // ---- what is shown instead of a page that is not there yet
@@ -247,6 +502,7 @@ public class BrowserActivity extends BaseActivity {
     private void open(String url) {
         active.failed = false;
         uncover(active);
+        front(active, active.main);
         web.loadUrl(url);
     }
 
@@ -272,6 +528,7 @@ public class BrowserActivity extends BaseActivity {
         Live l = live.get(wanted);
         active = l != null ? l : start(tab);
         store.opened(wanted);
+        store.setUnread(wanted, false);
         settle();
     }
 
@@ -290,7 +547,7 @@ public class BrowserActivity extends BaseActivity {
         live.put(id, active);
         getIntent().putExtra("id", id);
         for (Live l : new ArrayList<>(live.values())) {
-            if (live.size() <= MAX_LIVE) break;
+            if (live.size() <= settings().getInt("live", 4)) break;
             if (l != active && l != other) stop(l);
         }
         for (Live l : live.values()) {
@@ -310,7 +567,9 @@ public class BrowserActivity extends BaseActivity {
         live.remove(l.id);
         pages.removeView(l.box);
         l.box.removeAllViews();
-        l.web.destroy();
+        for (WebView w : l.links) w.destroy();
+        l.links.clear();
+        l.main.destroy();
     }
 
     /** Called by the list before it erases a deleted tab. */
@@ -381,12 +640,26 @@ public class BrowserActivity extends BaseActivity {
         bar.addView(barButton("⋮", "মেনু", this::showMenu));
         root.addView(bar);
 
+        tabs = new LinearLayout(this);
+        tabs.setPadding(dp(8), 0, dp(8), 0);
+        tabScroll = new HorizontalScrollView(this);
+        tabScroll.setHorizontalScrollBarEnabled(false);
+        tabScroll.addView(tabs);
+        tabScroll.setVisibility(View.GONE);
+        root.addView(tabScroll);
+
         progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         progress.setMax(100);
         root.addView(progress, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(2)));
         pages = new LinearLayout(this);
         pages.setOrientation(LinearLayout.VERTICAL);
         root.addView(pages, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        queueBar = new LinearLayout(this);
+        queueBar.setGravity(Gravity.CENTER_VERTICAL);
+        queueBar.setPadding(dp(16), dp(8), dp(8), dp(8));
+        queueBar.setBackgroundColor(ACCENT);
+        queueBar.setVisibility(View.GONE);
+        root.addView(queueBar, 0);
 
         frame = new FrameLayout(this);
         frame.addView(root);
@@ -396,7 +669,7 @@ public class BrowserActivity extends BaseActivity {
     private void showProgress(int p) {
         progress.setProgress(p);
         // The loading screen has its own spinner.
-        progress.setVisibility(p < 100 && active.cover == null ? View.VISIBLE : View.INVISIBLE);
+        progress.setVisibility(p < 100 && (active.cover == null || web != active.main) ? View.VISIBLE : View.INVISIBLE);
     }
 
     private void drawBar() {
@@ -415,10 +688,8 @@ public class BrowserActivity extends BaseActivity {
     private void drawSite(Account a) {
         String url = web.getUrl();
         Uri u = Uri.parse(url == null || !url.startsWith("http") ? "" : url);
-        String host = u.getHost(), home = Uri.parse(a.home).getHost();
-        if (home != null) home = key(home);
-        boolean own = host == null || home != null && "https".equals(u.getScheme())
-            && (host.equals(home) || host.endsWith("." + home));
+        String host = u.getHost();
+        boolean own = host == null || !a.home.isEmpty() && "https".equals(u.getScheme()) && isOwn(a, u);
         site.setVisibility(own ? View.GONE : View.VISIBLE);
         if (!own) site.setText(("https".equals(u.getScheme()) ? "🔒 " : "⚠ নিরাপদ নয় · ") + host);
     }
@@ -428,6 +699,8 @@ public class BrowserActivity extends BaseActivity {
         frame.setBackgroundColor(active.color);
         int ink = isLight(active.color) ? 0xFF1D2629 : 0xFFF2F5F6;
         for (TextView t : barTexts) t.setTextColor(ink);
+        tabScroll.setBackgroundColor(active.color);
+        drawTabs();
         if (fullscreen == null) paintBars(active.color);
     }
 
@@ -439,40 +712,26 @@ public class BrowserActivity extends BaseActivity {
         LinearLayout sheet = new LinearLayout(this);
         sheet.setOrientation(LinearLayout.VERTICAL);
         sheet.setPadding(dp(8), dp(16), dp(8), dp(16));
-        sheet.setBackground(box(card, 0, 22));
+        sheet.setBackground(box(bg, 0, 22));
         TextView head = label("Account বদলান", 18, text);
         head.setPadding(dp(12), 0, 0, dp(8));
         sheet.addView(head);
-        ListView list = new ListView(this);
-        list.setDivider(null);
+        GridView list = tiles();
+        list.setPadding(dp(4), dp(4), dp(4), dp(8));
         list.setAdapter(new BaseAdapter() {
             @Override public int getCount() { return all.size(); }
             @Override public Object getItem(int i) { return all.get(i); }
             @Override public long getItemId(int i) { return i; }
             @Override public View getView(int i, View old, ViewGroup parent) {
-                Account a = all.get(i);
-                LinearLayout row = new LinearLayout(BrowserActivity.this);
-                row.setGravity(Gravity.CENTER_VERTICAL);
-                row.setPadding(dp(12), dp(8), dp(12), dp(8));
-                TextView b = label("", 15, Color.WHITE);
-                paintBadge(b, a);
-                row.addView(b, new LinearLayout.LayoutParams(dp(40), dp(40)));
-                TextView n = label(a.name, 17, a.id.equals(id) ? strong : text);
-                n.setSingleLine(true);
-                n.setEllipsize(TextUtils.TruncateAt.END);
-                n.setPadding(dp(14), 0, 0, 0);
-                row.addView(n, new LinearLayout.LayoutParams(0, -2, 1));
-                if (a.id.equals(id)) row.addView(label("✓", 18, strong));
-                return row;
+                return tile(store, all.get(i), all.get(i).id.equals(id), null);
             }
         });
         list.setOnItemClickListener((p, v, i, x) -> { d.dismiss(); show(all.get(i).id); });
-        int room = getResources().getDisplayMetrics().heightPixels * 6 / 10;
-        sheet.addView(list, new LinearLayout.LayoutParams(-1, Math.min(all.size() * dp(56), room)));
+        sheet.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
         d.setContentView(sheet);
         Window w = d.getWindow();
         w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-        w.setLayout(-1, -2);
+        w.setLayout(-1, all.size() > 9 ? -1 : getResources().getDisplayMetrics().heightPixels * 2 / 3);
         w.setGravity(Gravity.BOTTOM);
         w.setWindowAnimations(android.R.style.Animation_InputMethod);
         d.show();
@@ -493,15 +752,26 @@ public class BrowserActivity extends BaseActivity {
         return b;
     }
 
-    private void connectPage(Live l) {
-        l.web.setOnTouchListener((v, e) -> {
+    private void connectPage(Live l, WebView page) {
+        boolean isMain = page == l.main;
+        page.setOnTouchListener((v, e) -> {
             if (e.getActionMasked() == MotionEvent.ACTION_DOWN) activate(l);
             return false;
         });
-        l.web.setWebViewClient(new WebViewClient() {
+        page.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 String scheme = r.getUrl().getScheme();
-                if ("https".equals(scheme) || "http".equals(scheme)) return false;
+                if ("https".equals(scheme) || "http".equals(scheme)) {
+                    Account a = store.find(store.load(), l.id);
+                    String now = v.getUrl();
+                    // A link tapped in Muse gets its own tab, so that Muse stays where it was.
+                    if (isMain && a != null && !a.home.isEmpty() && r.isForMainFrame() && r.hasGesture() && !r.isRedirect()
+                        && now != null && isOwn(a, Uri.parse(now)) && !isOwn(a, r.getUrl()) && !isLogin(r.getUrl())) {
+                        openLink(l, r.getUrl().toString());
+                        return true;
+                    }
+                    return false;
+                }
                 boolean contact = "tel".equals(scheme) || "mailto".equals(scheme) || "sms".equals(scheme);
                 if (contact && r.hasGesture()) {
                     try { startActivity(new Intent(Intent.ACTION_VIEW, r.getUrl())); }
@@ -515,24 +785,27 @@ public class BrowserActivity extends BaseActivity {
                 v.postDelayed(() -> readColor(l), 500); // a page inside the site can have another colour
             }
             @Override public void onPageCommitVisible(WebView v, String url) {
-                if (l.failed) return;
-                uncover(l);
+                if (isMain && !l.failed) uncover(l);
                 readColor(l);
             }
             @Override public void onPageFinished(WebView v, String url) {
-                if (!l.failed) uncover(l);
-                remember(l);
+                if (isMain && !l.failed) uncover(l);
+                if (isMain) remember(l);
                 readColor(l);
                 if (l == active) drawBar();
             }
             @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
-                if (r.isForMainFrame()) coverFailed(l);
+                if (isMain && r.isForMainFrame()) coverFailed(l);
             }
             @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) {
                 // The phone ran short of memory: drop this page instead of closing the whole app.
+                if (!isMain) { closeLink(l, v); return true; }
+                if (live.get(l.id) != l) return true;
                 boolean first = l == active;
                 if (l == other) other = null;
-                if (live.get(l.id) == l) live.remove(l.id);
+                live.remove(l.id);
+                for (WebView w : l.links) { l.box.removeView(w); w.destroy(); }
+                l.links.clear();
                 pages.removeView(l.box);
                 l.box.removeAllViews();
                 v.destroy();
@@ -543,10 +816,20 @@ public class BrowserActivity extends BaseActivity {
                 return true;
             }
         });
-        l.web.setWebChromeClient(new WebChromeClient() {
+        page.setWebChromeClient(new WebChromeClient() {
             @Override public void onProgressChanged(WebView v, int p) {
-                if (l == active) showProgress(p);
+                if (l == active && v == web) showProgress(p);
             }
+            @Override public boolean onCreateWindow(WebView v, boolean dialog, boolean tapped, Message m) {
+                if (!tapped || live.get(l.id) != l) return false; // no pop-ups that nobody asked for
+                WebView w = addLink(l);
+                if (w == null) return false;
+                ((WebView.WebViewTransport) m.obj).setWebView(w);
+                m.sendToTarget();
+                return true;
+            }
+            // A login window closes itself when it is done.
+            @Override public void onCloseWindow(WebView w) { closeLink(l, w); }
             @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
                 if (fileCallback != null) fileCallback.onReceiveValue(null);
                 fileCallback = cb;
@@ -572,7 +855,12 @@ public class BrowserActivity extends BaseActivity {
             }
             @Override public void onHideCustomView() { closeFullscreen(); }
         });
-        l.web.setDownloadListener((url, agent, disposition, mime, size) -> download(l, url, agent, disposition, mime));
+        page.setDownloadListener((url, agent, disposition, mime, size) -> {
+            download(l, page, url, agent, disposition, mime);
+            // A tab that was opened only for the file has nothing to show.
+            if (!isMain && !page.canGoBack() && (page.getUrl() == null || page.getUrl().equals("about:blank")
+                || page.getUrl().equals(url))) closeLink(l, page);
+        });
     }
 
     private void closeFullscreen() {
@@ -639,7 +927,7 @@ public class BrowserActivity extends BaseActivity {
         new AlertDialog.Builder(this).setTitle("অন্য পাতা খুলুন").setView(e).setNegativeButton("বাতিল", null)
             .setPositiveButton("খুলুন", (d, w) -> {
                 String url = toUrl(e.getText().toString());
-                if (url != null && active != null) open(url);
+                if (url != null && active != null) openLink(active, url);
             }).show();
     }
 
@@ -662,13 +950,13 @@ public class BrowserActivity extends BaseActivity {
 
     /** Saves where this tab is, so that it opens on the same page next time. */
     private void remember(Live l) {
-        String url = l.web.getUrl();
+        String url = l.main.getUrl();
         if (l.failed || url == null || !(url.startsWith("https://") || url.startsWith("http://"))) return;
         List<Account> all = store.load();
         Account tab = store.find(all, l.id);
-        if (tab == null) return;
+        if (tab == null || !isOwn(tab, Uri.parse(url))) return;
         tab.url = url;
-        String title = l.web.getTitle();
+        String title = l.main.getTitle();
         boolean renamed = !tab.named && title != null && !title.trim().isEmpty() && !title.trim().equals(tab.name);
         if (renamed) tab.name = title.trim();
         store.save(all);
@@ -862,7 +1150,13 @@ public class BrowserActivity extends BaseActivity {
 
     // ---- files
 
-    private void download(Live l, String url, String agent, String disposition, String mime) {
+    private void download(Live l, WebView page, String url, String agent, String disposition, String mime) {
+        if (url.startsWith("blob:") || url.startsWith("data:")) {
+            // A file tab is empty: the page that made the file is the account's own.
+            boolean empty = page.getUrl() == null || !page.getUrl().startsWith("http");
+            PageFile.save(this, empty ? l.main : page, url, mime);
+            return;
+        }
         if (!URLUtil.isNetworkUrl(url)) { toast("এই ধরনের file এখনো নামানো যায় না"); return; }
         String name = URLUtil.guessFileName(url, disposition, mime);
         new AlertDialog.Builder(this).setTitle("নামাবেন?").setMessage(name + "\n" + Uri.parse(url).getHost())
@@ -908,16 +1202,27 @@ public class BrowserActivity extends BaseActivity {
 
     @Override public void onBackPressed() {
         if (fullscreen != null) closeFullscreen();
+        else if (web != null && web != active.main && !web.canGoBack()) closeLink(active, web);
         else if (web != null && web.canGoBack()) {
-            active.failed = false;
-            uncover(active);
+            if (web == active.main) {
+                active.failed = false;
+                uncover(active);
+            }
             web.goBack();
         }
         else toList();
     }
 
+    @Override protected void onResume() {
+        super.onResume();
+        resumed = true;
+        if (active != null) store.setUnread(id, false);
+        if (other != null) store.setUnread(other.id, false);
+    }
+
     @Override protected void onPause() {
         super.onPause();
+        resumed = false;
         for (Live l : live.values()) {
             remember(l);
             WebViewCompat.getProfile(l.web).getCookieManager().flush(); // write the login to disk
@@ -925,6 +1230,7 @@ public class BrowserActivity extends BaseActivity {
     }
 
     @Override protected void onDestroy() {
+        clock.removeCallbacksAndMessages(null);
         if (open == this) open = null;
         web = null;
         active = null;

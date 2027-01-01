@@ -120,11 +120,13 @@ public class PromptsActivity extends BaseActivity {
     private void menu(int i) {
         String[] p = shown.get(i);
         boolean own = i < mineShown;
-        String[] items = own ? new String[] {"Copy", "বদলান", "মুছুন"} : new String[] {"Copy", "নিজের মতো বদলে সেভ করুন"};
+        String[] items = own ? new String[] {"Copy", "অনেক account-এ পাঠান", "বদলান", "মুছুন"}
+            : new String[] {"Copy", "অনেক account-এ পাঠান", "নিজের মতো বদলে সেভ করুন"};
         new AlertDialog.Builder(this).setTitle(p[0]).setItems(items, (d, w) -> {
             if (w == 0) copy(p[1]);
+            else if (w == 1) sendToMany(p[1]);
             else if (!own) editFrom(null, p);
-            else if (w == 1) edit(p);
+            else if (w == 2) edit(p);
             else new AlertDialog.Builder(this).setTitle("Prompt মুছবেন?").setMessage(p[0])
                 .setNegativeButton("না", null)
                 .setPositiveButton("মুছুন", (d2, w2) -> { mine.remove(p); store.savePrompts(mine); refresh(); }).show();

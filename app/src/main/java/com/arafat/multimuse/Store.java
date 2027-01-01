@@ -2,7 +2,6 @@ package com.arafat.multimuse;
 
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.net.Uri;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -18,47 +17,79 @@ class Store {
     static final String MUSE = "https://muse.ai";
 
     private final SharedPreferences prefs;
+    final SharedPreferences status;
 
-    Store(Context c) { prefs = c.getSharedPreferences("accounts", Context.MODE_PRIVATE); }
+    Store(Context c) {
+        prefs = c.getSharedPreferences("accounts", Context.MODE_PRIVATE);
+        status = c.getSharedPreferences("status", Context.MODE_PRIVATE);
+    }
 
     List<Account> load() {
         List<Account> out = new ArrayList<>();
         try {
             JSONArray a = new JSONArray(prefs.getString("list", "[]"));
-            for (int i = 0; i < a.length(); i++) {
-                JSONObject o = a.getJSONObject(i);
-                Account x = new Account(o.getString("id"), o.getString("name"), o.getString("url"));
-                x.named = o.optBoolean("named", true);
-                // Tabs from before PC mode stay as they were: a changed device can end a login.
-                x.pc = o.optBoolean("pc", false);
-                x.wide = o.optBoolean("wide", false);
-                // Accounts from before 0.7 have no first page saved; the Muse ones go by their name.
-                x.home = o.optString("home", x.name.matches("Muse \\d+") ? MUSE : "");
-                x.group = o.optString("group", "");
-                x.lastOpened = o.optLong("last", 0);
-                x.opens = o.optInt("opens", 0);
-                x.remindAt = o.optLong("remind", 0);
-                out.add(x);
-            }
+            for (int i = 0; i < a.length(); i++) out.add(fromJson(a.getJSONObject(i)));
         } catch (JSONException e) {
             throw new IllegalStateException("Account list is damaged", e);
         }
         return out;
     }
 
+    static Account fromJson(JSONObject o) throws JSONException {
+        Account x = new Account(o.getString("id"), o.getString("name"), o.getString("url"));
+        x.named = o.optBoolean("named", true);
+        // Tabs from before PC mode stay as they were: a changed device can end a login.
+        x.pc = o.optBoolean("pc", false);
+        x.wide = o.optBoolean("wide", false);
+        // Accounts from before 0.7 have no first page saved; the Muse ones go by their name.
+        x.home = o.optString("home", x.name.matches("Muse \\d+") ? MUSE : "");
+        x.group = o.optString("group", "");
+        x.color = o.optInt("color", 0);
+        x.icon = o.optString("icon", "");
+        x.lastOpened = o.optLong("last", 0);
+        x.opens = o.optInt("opens", 0);
+        x.remindAt = o.optLong("remind", 0);
+        return x;
+    }
+
+    static JSONObject toJson(Account x) throws JSONException {
+        return new JSONObject().put("id", x.id).put("name", x.name).put("url", x.url)
+            .put("named", x.named).put("pc", x.pc).put("group", x.group).put("wide", x.wide).put("home", x.home)
+            .put("color", x.color).put("icon", x.icon)
+            .put("last", x.lastOpened).put("opens", x.opens).put("remind", x.remindAt);
+    }
+
     void save(List<Account> list) {
         JSONArray a = new JSONArray();
         try {
-            for (Account x : list) {
-                a.put(new JSONObject().put("id", x.id).put("name", x.name).put("url", x.url)
-                    .put("named", x.named).put("pc", x.pc).put("group", x.group)
-                    .put("wide", x.wide).put("home", x.home)
-                    .put("last", x.lastOpened).put("opens", x.opens).put("remind", x.remindAt));
-            }
+            for (Account x : list) a.put(toJson(x));
         } catch (JSONException e) {
             throw new IllegalStateException(e);
         }
         prefs.edit().putString("list", a.toString()).apply();
+    }
+
+    // ---- what running pages report. Kept apart from the list, so that neither overwrites the other.
+
+    boolean unread(String id) { return status.getBoolean("new_" + id, false); }
+
+    void setUnread(String id, boolean on) {
+        if (unread(id) != on) status.edit().putBoolean("new_" + id, on).apply();
+    }
+
+    /** How much of the weekly limit is left, or -1 when the page has not shown it yet. */
+    int left(String id) { return status.getInt("left_" + id, -1); }
+    String reset(String id) { return status.getString("reset_" + id, ""); }
+    long leftSeen(String id) { return status.getLong("seen_" + id, 0); }
+
+    void setLeft(String id, int left, String reset) {
+        if (left(id) == left && System.currentTimeMillis() - leftSeen(id) < 60_000) return;
+        status.edit().putInt("left_" + id, left).putString("reset_" + id, reset)
+            .putLong("seen_" + id, System.currentTimeMillis()).apply();
+    }
+
+    void forget(String id) {
+        status.edit().remove("new_" + id).remove("left_" + id).remove("reset_" + id).remove("seen_" + id).apply();
     }
 
     Account find(List<Account> list, String id) {
@@ -108,7 +139,7 @@ class Store {
 
     void savePrompts(List<String[]> list) { prefs.edit().putString("prompts", promptJson(list).toString()).apply(); }
 
-    private static JSONArray promptJson(List<String[]> list) {
+    static JSONArray promptJson(List<String[]> list) {
         JSONArray a = new JSONArray();
         try {
             for (String[] p : list) a.put(new JSONObject().put("t", p[0]).put("p", p[1]));
@@ -118,18 +149,7 @@ class Store {
         return a;
     }
 
-    // ---- backup: names, sites and prompts only, never logins or passwords
-
-    String exportJson() throws JSONException {
-        JSONArray tabs = new JSONArray();
-        for (Account x : load()) {
-            Uri u = Uri.parse(x.url);
-            // Only the site: a full address can carry private codes.
-            tabs.put(new JSONObject().put("name", x.name).put("url", u.getScheme() + "://" + u.getAuthority())
-                .put("named", x.named).put("pc", x.pc).put("group", x.group));
-        }
-        return new JSONObject().put("multimuse", 1).put("tabs", tabs).put("prompts", promptJson(prompts())).toString(2);
-    }
+    // ---- backup files from before 0.8: names, sites and prompts only
 
     /** Adds what the file holds beside what is already here. Returns {tabs, prompts} added. */
     int[] importJson(String text) throws JSONException {
@@ -148,8 +168,13 @@ class Store {
             a.group = t.optString("group", "");
             all.add(a);
         }
+        save(all);
+        return new int[] {tabs.length(), addPrompts(o.getJSONArray("prompts"))};
+    }
+
+    /** Adds the prompts that are not here yet. Returns how many. */
+    int addPrompts(JSONArray ps) throws JSONException {
         List<String[]> mine = prompts();
-        JSONArray ps = o.getJSONArray("prompts");
         int added = 0;
         for (int i = 0; i < ps.length(); i++) {
             String[] p = {ps.getJSONObject(i).getString("t"), ps.getJSONObject(i).getString("p")};
@@ -157,8 +182,7 @@ class Store {
             for (String[] m : mine) have |= m[0].equals(p[0]) && m[1].equals(p[1]);
             if (!have) { mine.add(p); added++; }
         }
-        save(all);
         savePrompts(mine);
-        return new int[] {tabs.length(), added};
+        return added;
     }
 }

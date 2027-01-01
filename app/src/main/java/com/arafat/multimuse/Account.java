@@ -14,6 +14,10 @@ class Account {
     /** The account's own first page, or empty for the front page of its last site. */
     String home = "";
     String group = "";
+    /** The badge's colour, or 0 for one picked from the id. */
+    int color = 0;
+    /** A letter or emoji for the badge, or empty for one taken from the name. */
+    String icon = "";
     long lastOpened = 0;
     int opens = 0;
     /** When to remind the person about this tab, or 0. */

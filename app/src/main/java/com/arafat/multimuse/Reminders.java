@@ -27,6 +27,23 @@ public class Reminders extends BroadcastReceiver {
             PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 
+    /** A reply arrived while the person was elsewhere. Shows the account's name only, never the text. */
+    static void reply(Context c, Account a) {
+        show(c, a, "নতুন উত্তর এসেছে");
+    }
+
+    private static void show(Context c, Account a, String what) {
+        NotificationManager nm = c.getSystemService(NotificationManager.class);
+        nm.createNotificationChannel(new NotificationChannel(CHANNEL, "Reminder ও উত্তর", NotificationManager.IMPORTANCE_HIGH));
+        PendingIntent open = PendingIntent.getActivity(c, 0,
+            new Intent(c, BrowserActivity.class).setData(Uri.parse("multimuse:" + a.id)).putExtra("id", a.id)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),
+            PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        nm.notify(a.id.hashCode(), new Notification.Builder(c, CHANNEL)
+            .setSmallIcon(R.drawable.ic_app).setContentTitle(a.name).setContentText(what)
+            .setContentIntent(open).setAutoCancel(true).build());
+    }
+
     @Override public void onReceive(Context c, Intent i) {
         Store store = new Store(c);
         List<Account> all = store.load();
@@ -38,15 +55,6 @@ public class Reminders extends BroadcastReceiver {
         if (a == null) return;
         a.remindAt = 0;
         store.save(all);
-        NotificationManager nm = c.getSystemService(NotificationManager.class);
-        nm.createNotificationChannel(new NotificationChannel(CHANNEL, "Reminder", NotificationManager.IMPORTANCE_HIGH));
-        PendingIntent open = PendingIntent.getActivity(c, 0,
-            new Intent(c, BrowserActivity.class).setData(Uri.parse("multimuse:" + a.id)).putExtra("id", a.id)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),
-            PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-        nm.notify(a.id.hashCode(), new Notification.Builder(c, CHANNEL)
-            .setSmallIcon(R.drawable.ic_app).setContentTitle(a.name)
-            .setContentText("এই account-টা দেখার সময় হয়েছে")
-            .setContentIntent(open).setAutoCancel(true).build());
+        show(c, a, "এই account-টা দেখার সময় হয়েছে");
     }
 }

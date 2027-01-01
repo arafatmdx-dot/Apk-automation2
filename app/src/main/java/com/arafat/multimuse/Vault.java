@@ -8,6 +8,8 @@ import android.util.Base64;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.KeyStore;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import javax.crypto.Cipher;
 import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
@@ -21,6 +23,17 @@ class Vault {
     private final SharedPreferences prefs;
 
     Vault(Context c) { prefs = c.getSharedPreferences("vault", Context.MODE_PRIVATE); }
+
+    /** Every login saved in this tab, by site. The site is empty for one from version 0.2. */
+    Map<String, String[]> all(String tab) {
+        Map<String, String[]> out = new LinkedHashMap<>();
+        for (String k : prefs.getAll().keySet()) {
+            if (!k.equals(tab) && !k.startsWith(tab + "|")) continue;
+            try { out.put(k.equals(tab) ? "" : k.substring(tab.length() + 1), get(k)); }
+            catch (GeneralSecurityException e) { /* unreadable here as well, so there is nothing to save */ }
+        }
+        return out;
+    }
 
     /** Forgets every password saved in this tab. */
     void removeTab(String tab) {
