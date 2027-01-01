@@ -30,7 +30,7 @@ PASS list keeps tabs running []
 PASS reminder is set 
 PASS login survives closing the app [('bob', 'user=bob')]
 PASS backup is made 
-PASS backup file is locked 843
+PASS backup file is locked 877
 PASS wiped app is empty 
 PASS wrong password restores nothing 
 PASS accounts are back 
@@ -39,6 +39,6 @@ PASS delete removes only that tab
 PASS other tab still opens 
 PASS no internet shows our own screen 
 PASS home screen icon is offered 
-FAIL reminder notification arrives 
+PASS reminder notification arrives 
 PASS no crash 
-35/36 passed
+36/36 passed
