@@ -18,7 +18,8 @@ PASS one tap goes back to Muse, not reloaded []
 PASS link in the same page gets a tab too 
 PASS back button closes the link 
 PASS tabs disappear with the last link 
-FAIL file made by the page is saved 
+PASS file made by the page is saved made-in-page.txt
+
 PASS new reply is marked 
 PASS weekly limit is shown 
 PASS mark goes when opened 
@@ -31,6 +32,7 @@ PASS login survives closing the app [('bob', 'user=bob')]
 PASS backup is made 
 PASS backup file is locked 843
 PASS wiped app is empty 
-FAIL script finished IndexError('list index out of range')
+PASS wrong password restores nothing 
+FAIL script finished Exception('not on screen: সেটিংস')
 PASS no crash 
-27/29 passed
+29/30 passed
