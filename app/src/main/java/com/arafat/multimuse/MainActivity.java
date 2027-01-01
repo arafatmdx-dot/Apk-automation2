@@ -591,6 +591,12 @@ public class MainActivity extends BaseActivity {
         try {
             int[] n = Backup.restore(text, store, vault);
             all = store.load();
+            for (Account a : all) {
+                if (a.remindAt == 0) continue;
+                if (a.remindAt < System.currentTimeMillis()) a.remindAt = 0; // its time passed before this phone
+                else Reminders.schedule(this, a);
+            }
+            store.save(all);
             refresh();
             toast(n[0] + "টা account ফিরেছে" + (n[1] > 0 ? ", " + n[1] + "টা আগে থেকেই ছিল" : ""));
         } catch (JSONException | GeneralSecurityException | RuntimeException e) {

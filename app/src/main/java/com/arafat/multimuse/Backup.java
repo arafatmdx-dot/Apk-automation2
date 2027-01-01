@@ -44,7 +44,6 @@ final class Backup {
         JSONArray tabs = new JSONArray();
         for (Account a : store.load()) {
             JSONObject o = Store.toJson(a);
-            o.remove("remind");
             Map<String, String[]> saved = vault.all(a.id);
             JSONObject logins = new JSONObject();
             for (Map.Entry<String, String[]> e : saved.entrySet()) {
