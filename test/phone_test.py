@@ -29,7 +29,7 @@ oninput="fetch('/typed?v='+encodeURIComponent(this.value))"></textarea>
 <p>Weekly limit resets Jan 5<br>34% used</p>
 <p><a target=_blank href="/ext?u=blank" style="color:#fff;font-size:26px">LINKNEW</a></p>
 <p><a href="http://localhost:8001/ext?u=other" style="color:#fff;font-size:26px">LINKSAME</a></p>
-<p><button style="font-size:26px" onclick="var u=URL.createObjectURL(new Blob(['hello file']));var a=document.createElement('a');a.href=u;a.download='made-in-page.txt';a.click();URL.revokeObjectURL(u)">MAKEFILE</button></p>
+<p><button style="font-size:26px" onclick="var u=window.URL.createObjectURL(new Blob(['hello file']));var a=document.createElement('a');a.href=u;a.download='made-in-page.txt';a.click();window.URL.revokeObjectURL(u)">MAKEFILE</button></p>
 <div id=r></div><script>setInterval(async()=>{{var i=await(await fetch('/msg')).text();if(!document.querySelector('[data-message-id="'+i+'"]'))r.insertAdjacentHTML('beforeend','<p data-message-role=assistant data-message-id='+i+'>reply</p>')}},1000)</script>""".encode())
 threading.Thread(target=http.server.ThreadingHTTPServer(('0.0.0.0', 8000), Site).serve_forever, daemon=True).start()
 
@@ -136,7 +136,7 @@ try:
     sh(f'pm clear {PKG}'); sh(f'pm grant {PKG} android.permission.POST_NOTIFICATIONS'); launch()
     check('wiped app is empty', find('Site alice', 1) is None)
     def pick():
-        tap('সেটিংস'); tap('Backup থেকে'); time.sleep(3); shot('8_restore_pick'); tap('multimuse-backup'); time.sleep(2)
+        tap('সেটিংস'); tap('Backup থেকে'); time.sleep(3); shot('8_restore_pick'); n = [n for n in nodes() if n.get('text').startswith('multimuse-back')][-1]; a = box(n); sh(f'input tap {(a[0]+a[2])//2} {(a[1]+a[3])//2}'); time.sleep(2)
     pick(); fill(fields()[0], 'wrongpass'); tap('ফেরান'); time.sleep(5); check('wrong password restores nothing', find('Site alice', 1) is None)
     pick(); fill(fields()[0], 'secret123'); shot('8_restore_password'); tap('ফেরান'); time.sleep(6); shot('8_restored')
     check('accounts are back', find('Site alice') is not None and find('Site bob') is not None)
