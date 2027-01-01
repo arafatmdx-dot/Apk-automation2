@@ -573,7 +573,7 @@ public class MainActivity extends BaseActivity {
         EditText p = passwordBox("Backup-এর password");
         box.addView(p, new LinearLayout.LayoutParams(-1, -2));
         new AlertDialog.Builder(this).setTitle("Backup থেকে ফেরান").setView(box).setNegativeButton("বাতিল", null)
-            .setPositiveButton("ফেরান", (d, w) -> {
+            .setPositiveButton("খুলুন", (d, w) -> {
                 toast("খোলা হচ্ছে…");
                 String password = p.getText().toString();
                 new Thread(() -> {

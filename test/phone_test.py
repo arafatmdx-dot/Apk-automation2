@@ -137,8 +137,8 @@ try:
     check('wiped app is empty', find('Site alice', 1) is None)
     def pick():
         tap('সেটিংস'); tap('Backup থেকে'); time.sleep(3); shot('8_restore_pick'); n = [n for n in nodes() if n.get('text').startswith('multimuse-back')][-1]; a = box(n); sh(f'input tap {(a[0]+a[2])//2} {(a[1]+a[3])//2}'); time.sleep(2)
-    pick(); fill(fields()[0], 'wrongpass'); tap('ফেরান'); time.sleep(5); check('wrong password restores nothing', find('Site alice', 1) is None)
-    pick(); fill(fields()[0], 'secret123'); shot('8_restore_password'); tap('ফেরান'); time.sleep(6); shot('8_restored')
+    pick(); fill(fields()[0], 'wrongpass'); tap('খুলুন'); time.sleep(5); check('wrong password restores nothing', find('Site alice', 1) is None)
+    pick(); fill(fields()[0], 'secret123'); shot('8_restore_password'); tap('খুলুন'); time.sleep(6); shot('8_restored')
     check('accounts are back', find('Site alice') is not None and find('Site bob') is not None)
     hits.clear(); tap('Site bob'); time.sleep(6)
     check('login came along to the "new phone"', bool(hits) and 'user=bob' in hits[-1][1], hits)
