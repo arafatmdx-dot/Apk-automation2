@@ -13,14 +13,16 @@ PASS second tab does not see the first login [('bob', '')]
 PASS switching back is instant, no reload []
 PASS split shows both 
 PASS prompt lands in the page ['এই বিষয়ে একটা Facebook caption লেখো: [বিষয়]। প্রথম লাইনে আগ্রহ জাগাও, মোট ৪ লাইনের মধ্যে রাখো, শেষে একটা প্রশ্ন আর ৫টা hashtag দাও।']
-PASS list shows both tabs 
-PASS list keeps tabs running []
-PASS reminder is set 
-PASS login survives closing the app [('bob', 'user=bob')]
-PASS delete removes only that tab 
-PASS other tab still opens 
-PASS no internet shows our own screen 
-PASS home screen icon is offered 
-PASS reminder notification arrives 
+PASS link opens in its own tab 
+PASS one tap goes back to Muse, not reloaded []
+PASS link in the same page gets a tab too 
+PASS back button closes the link 
+PASS tabs disappear with the last link 
+FAIL file made by the page is saved 
+FAIL new reply is marked 
+PASS weekly limit is shown 
+PASS mark goes when opened 
+PASS drag changes the order 
+FAIL script finished Exception('not on screen: Account বাছুন')
 PASS no crash 
-19/19 passed
+18/21 passed
