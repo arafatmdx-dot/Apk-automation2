@@ -99,11 +99,11 @@ try:
     check('link opens in its own tab', find('Login: blank') is not None and find('ফিরুন') is not None)
     hits.clear(); tap('ফিরুন'); check('one tap goes back to Muse, not reloaded', find('Login: alice') is not None and not hits, hits)
     tap('LINKSAME'); time.sleep(4); shot('5_two_links')
-    check('link in the same page gets a tab too', find('Login: other') is not None and find('10.0.2.2 বন্ধ') is not None)
+    check('link in the same page gets a tab too', find('Login: other') is not None and find('localhost বন্ধ') is not None)
     sh('input keyevent 4'); time.sleep(2); check('back button closes the link', find('Login: alice') is not None and find('localhost বন্ধ', 1) is None)
     tap('10.0.2.2 বন্ধ'); check('tabs disappear with the last link', find('ফিরুন', 1) is None)
-    tap('MAKEFILE'); time.sleep(4)
-    check('file made by the page is saved', 'hello file' in sh('cat /sdcard/Download/made-in-page.txt'), sh('ls /sdcard/Download'))
+    tap('MAKEFILE'); time.sleep(2); shot('5_file'); time.sleep(3)
+    check('file made by the page is saved', 'hello file' in sh('sleep 1; cat /sdcard/Download/made-in-page.txt'), sh('ls /sdcard/Download'))
     # a reply while another account is open
     tap('Account বদলান'); time.sleep(1); tap('Site bob'); time.sleep(13); message[0] = '2'; time.sleep(8)
     tap('সব account'); check('new reply is marked', find('Site alice নতুন উত্তর') is not None); shot('5_new_reply')
@@ -114,7 +114,7 @@ try:
     check('drag changes the order', was and not left_of('Site alice', 'Site bob'))
     tap('দেখার ধরন'); shot('5_as_list'); tap('দেখার ধরন')
     # one text to both
-    typed.clear(); tap('সেটিংস'); tap('অনেক account'); fill(fields()[0], 'forall'); tap('Account বাছুন'); tap('Site alice'); tap('Site bob'); tap('শুরু করুন')
+    typed.clear(); tap('সেটিংস'); tap('অনেক account'); fill(fields()[0], 'forall'); tap('বাছুন'); tap('Site alice'); tap('Site bob'); tap('শুরু করুন')
     time.sleep(6); first = sum('forall' in t for t in typed); shot('5_to_many'); tap('পরেরটা'); time.sleep(6)
     check('text lands in both accounts', first > 0 and sum('forall' in t for t in typed) > first, typed); tap('শেষ')
     tap('সব account'); time.sleep(2); shot('6_list')

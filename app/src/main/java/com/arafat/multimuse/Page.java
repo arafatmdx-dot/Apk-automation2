@@ -13,6 +13,8 @@ final class Page {
         + "function keep(m,k,v){m.set(k,v);if(m.size>8)m.delete(m.keys().next().value);}"
         + "var make=URL.createObjectURL;URL.createObjectURL=function(b){var u=make.apply(URL,arguments);"
         + "if(b instanceof Blob)keep(B,u,b);return u;};"
+        // The file is fetched a moment after the tap, so it must outlive a page that drops it at once.
+        + "var drop=URL.revokeObjectURL;URL.revokeObjectURL=function(u){setTimeout(function(){drop.call(URL,u);},60000);};"
         + "function note(a){if(a&&a.download&&String(a.href).indexOf('blob:')===0)keep(N,a.href,a.download);}"
         + "var click=HTMLAnchorElement.prototype.click;"
         + "HTMLAnchorElement.prototype.click=function(){note(this);return click.apply(this,arguments);};"

@@ -2,6 +2,7 @@ package com.arafat.multimuse;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.net.Uri;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -41,8 +42,8 @@ class Store {
         // Tabs from before PC mode stay as they were: a changed device can end a login.
         x.pc = o.optBoolean("pc", false);
         x.wide = o.optBoolean("wide", false);
-        // Accounts from before 0.7 have no first page saved; the Muse ones go by their name.
-        x.home = o.optString("home", x.name.matches("Muse \\d+") ? MUSE : "");
+        x.home = o.optString("home", "");
+        if (x.home.isEmpty()) x.home = guessHome(x);
         x.group = o.optString("group", "");
         x.color = o.optInt("color", 0);
         x.icon = o.optString("icon", "");
@@ -50,6 +51,17 @@ class Store {
         x.opens = o.optInt("opens", 0);
         x.remindAt = o.optLong("remind", 0);
         return x;
+    }
+
+    /** Accounts from before 0.7 have no first page saved. Muse and the sites of its login mean Muse. */
+    private static String guessHome(Account x) {
+        Uri u = Uri.parse(x.url);
+        String host = u.getHost();
+        if (host == null || x.name.matches("Muse \\d+")) return MUSE;
+        for (String s : new String[] {"muse.ai", "meta.com", "facebook.com", "instagram.com"}) {
+            if (host.equals(s) || host.endsWith("." + s)) return MUSE;
+        }
+        return u.getScheme() + "://" + u.getAuthority();
     }
 
     static JSONObject toJson(Account x) throws JSONException {

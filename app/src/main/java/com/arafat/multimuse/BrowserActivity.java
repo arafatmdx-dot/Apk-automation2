@@ -976,6 +976,7 @@ public class BrowserActivity extends BaseActivity {
         more.add(0, 9, 2, "সামনের পাতা").setEnabled(web.canGoForward());
         more.add(0, 10, 3, "অন্য পাতা খুলুন");
         more.add(0, 11, 4, "Link share করুন");
+        more.add(0, 12, 5, "শুরুর পাতা Muse করুন").setEnabled(!Store.MUSE.equals(tab.home));
         m.setOnMenuItemClickListener(item -> {
             switch (item.getItemId()) {
                 case 0: goHome(); break;
@@ -992,6 +993,12 @@ public class BrowserActivity extends BaseActivity {
                 case 11:
                     if (web.getUrl() != null) startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND)
                         .setType("text/plain").putExtra(Intent.EXTRA_TEXT, web.getUrl()), null));
+                    break;
+                case 12:
+                    List<Account> all = store.load();
+                    store.find(all, id).home = Store.MUSE;
+                    store.save(all);
+                    goHome();
                     break;
                 default: return false; // opens the submenu
             }
